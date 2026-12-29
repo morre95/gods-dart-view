@@ -8,7 +8,7 @@ Check a task only when its acceptance, test, build and phone checks pass. A labe
 
 ## Current implementation
 
-**29 December 2026.** The [Android prototype](../docs/android.md) includes the offline globe, source controls, searchable USGS layer and recovery. The [test report and screenshots](../docs/device-results.md) record the emulator results and physical device checks still needed. Task 04 remains a hardware gate. The [maps and motion prototype](../docs/maps-and-motion.md) was exercised on the Android emulator. The [local aircraft replay](../service/README.md) passed task 11 on the emulator and a Samsung phone. The separate phone checks for 08–10 remain open.
+**29 December 2026.** The [Android prototype](../docs/android.md) includes the offline globe, source controls, searchable USGS layer and recovery. The [test report and screenshots](../docs/device-results.md) record the emulator results and physical device checks still needed. Task 04 remains a hardware gate. The [maps and motion prototype](../docs/maps-and-motion.md) was exercised on the Android emulator. The [local aircraft replay](../service/README.md) passed tasks 11 and 12 on the emulator and a Samsung phone. The separate phone checks for 08–10 remain open.
 
 ## Verification for every task
 
@@ -203,9 +203,9 @@ Create a separate service with a documented, versioned snapshot contract. Serve 
 
 Authenticate only requests to the optional service. Keep private provider credentials on that service, enforce per-user and shared quotas, coalesce requests and restrict outbound destinations.
 
-- [ ] **Acceptance** — Unapproved sessions fail. Identical public requests with matching permissions can share one upstream read. Private requests remain isolated. Provider secrets never appear in APK assets, responses or logs.
-- [ ] **Test** — Run authorization, request size, host, timeout, redaction and quota tests.
-- [ ] **Phone check** — Test a disconnected client, expired login and a provider rate limit. Verify bounded retries and a usable offline view.
+- [x] **Acceptance** — The [loopback service](../service/README.md#session-and-quota-rules) rejects unapproved sessions. Concurrent public requests with equal permissions and bounds shared one fixture read. Private reads remained separate. The fixture has no external destinations or provider secrets. The regular APK assets were checked for service configuration and test server markers.
+- [x] **Test** — Service tests covered authorization, revocation during a shared read, request size, host, timeout, redaction, quota reset and isolation. A compiled launcher check verified missing configuration, denied and permitted calls and redacted output.
+- [x] **Phone check** — The [Android checks](../service/README.md#verification-on-29-december-2026) passed on the Samsung SM-S921B and Android 16 emulator. An expired session failed, HTTP 429 disabled local replay, a disconnected request stopped after one attempt and GDV 01 remained available.
 
 **Depends on** 11 · **Estimated scope** Medium
 
@@ -213,7 +213,7 @@ Authenticate only requests to the optional service. Keep private provider creden
 
 **Checkpoint after 12**
 
-- [ ] Run the build and regression checks above. Verify that a permitted request succeeds, denied sessions fail, and concurrent requests share work.
+- [x] Both analyzers, 28 Flutter, 12 Dart service, 10 JavaScript and three Android host checks passed. All four emulator integration cases passed. The service executable and regular debug APK built. The verified provider is a local fixture only.
 
 ## Provider setup
 
