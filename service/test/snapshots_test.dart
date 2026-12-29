@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:gdv_service/access.dart';
 import 'package:gdv_service/snapshots.dart';
 import 'package:test/test.dart';
 
@@ -11,7 +12,15 @@ void main() {
   late HttpClient client;
 
   setUp(() async {
-    server = await serve(port: 0);
+    server = await serve(
+      port: 0,
+      sessions: {
+        'a' * 32: Session(
+          user: 'test',
+          expires: DateTime.now().add(const Duration(minutes: 1)),
+        ),
+      },
+    );
     client = HttpClient()..findProxy = null;
   });
   tearDown(() async {
@@ -27,6 +36,7 @@ void main() {
   }) async {
     final url = Uri.parse('http://127.0.0.1:${server.port}$path');
     final req = await client.openUrl(method, url);
+    req.headers.set('authorization', 'Bearer ${'a' * 32}');
     if (body != null) {
       req.contentLength = utf8.encode(body).length;
       req.write(body);

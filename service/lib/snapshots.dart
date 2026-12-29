@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'access.dart';
+
 // GDV 02 is fictional. Each row is [UTC milliseconds, lon, lat, ellipsoid m].
 final _flight = [
   for (var i = 0; i < 9; i++)
@@ -63,18 +65,33 @@ Map<String, Object> _snapshot(Uri uri) {
   };
 }
 
-Future<HttpServer> serve({int port = 8787}) async {
+Future<HttpServer> serve({
+  required Map<String, Session> sessions,
+  int port = 8787,
+  DateTime Function() now = DateTime.now,
+}) async {
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
+  server.idleTimeout = const Duration(seconds: 5);
+  server.serverHeader = null;
   server.listen((request) async {
     final response = request.response;
     response.headers.contentType = ContentType.json;
+    response.headers.set(HttpHeaders.cacheControlHeader, 'no-store');
+    response.headers.set('X-Content-Type-Options', 'nosniff');
     void error(int status, String message) {
       response.statusCode = status;
       response.write(jsonEncode({'error': message}));
     }
 
     try {
-      if (request.method != 'GET') {
+      final headers = request.headers;
+      final session = authenticate(headers, sessions, now());
+      if (headerSize(headers) > 4096) {
+        error(431, 'headers too large');
+      } else if (headers[HttpHeaders.hostHeader]?.join(',') !=
+          '127.0.0.1:${server.port}') {
+        error(400, 'invalid request');
+      } else if (request.method != 'GET') {
         response.headers.set(HttpHeaders.allowHeader, 'GET');
         error(405, 'method not allowed');
       } else if (request.uri.path != '/v1/aircraft') {
@@ -83,6 +100,11 @@ Future<HttpServer> serve({int port = 8787}) async {
           request.headers.chunkedTransferEncoding ||
           request.uri.query.length > 256) {
         error(400, 'invalid request');
+      } else if (session == null) {
+        response.headers.set(HttpHeaders.wwwAuthenticateHeader, 'Bearer');
+        error(401, 'session required');
+      } else if (!session.canReplay) {
+        error(403, 'access denied');
       } else {
         response.write(jsonEncode(_snapshot(request.uri)));
       }
