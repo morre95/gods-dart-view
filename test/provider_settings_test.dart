@@ -69,6 +69,31 @@ void main() {
     expect(Destination.tryParse(own, local, allowLoopback: true), isNotNull);
   });
 
+  test('disconnect closes the socket while a reply is pending', () async {
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    final dest = Destination.tryParse(
+      own,
+      'http://127.0.0.1:${server.port}',
+      allowLoopback: true,
+    )!;
+    final settings = ProviderSettings();
+    addTearDown(settings.disconnect);
+    final pending = settings.testConnection(dest, first);
+    final socket = await server.first;
+    addTearDown(socket.destroy);
+    final received = Completer<void>();
+    final closed = Completer<void>();
+    socket.listen((_) {
+      if (!received.isCompleted) received.complete();
+    }, onDone: closed.complete);
+    await received.future;
+    settings.disconnect();
+    await closed.future.timeout(const Duration(seconds: 2));
+    expect(await pending, isFalse);
+    expect(settings.enable, throwsStateError);
+  });
+
   test(
     'refused, incompatible and redirected probes cannot enable a service',
     () async {
