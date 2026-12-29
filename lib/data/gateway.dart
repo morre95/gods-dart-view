@@ -46,7 +46,28 @@ class ReplaySnapshot {
   }
 }
 
-Future<ReplaySnapshot> fetchLocalReplay({int port = 8787}) async {
+class ReplayRefused implements Exception {
+  const ReplayRefused(this.status, {this.retrySeconds});
+  final int status;
+  final int? retrySeconds;
+}
+
+bool validSessionCode(String code) => RegExp(r'^[0-9a-f]{32}$').hasMatch(code);
+
+// A malformed override must not send a code to the default instance.
+const localReplayPort = int.fromEnvironment(
+  'GDV_REPLAY_PORT',
+  defaultValue: bool.hasEnvironment('GDV_REPLAY_PORT') ? 0 : 8787,
+);
+
+Future<ReplaySnapshot> fetchLocalReplay(
+  String code, {
+  int port = localReplayPort,
+}) async {
+  if (port < 1 || port > 65535) {
+    throw const FormatException('Invalid replay port');
+  }
+  if (!validSessionCode(code)) throw const FormatException('Invalid session');
   final client = HttpClient()..findProxy = null;
   Future<ReplaySnapshot> download() async {
     final request = await client.getUrl(
@@ -56,7 +77,15 @@ Future<ReplaySnapshot> fetchLocalReplay({int port = 8787}) async {
       ),
     );
     request.followRedirects = false;
+    request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $code');
     final response = await request.close();
+    final status = response.statusCode;
+    if (status == 401 || status == 403) throw ReplayRefused(status);
+    if (status == 429) {
+      final retry = response.headers[HttpHeaders.retryAfterHeader]?.join(',');
+      final seconds = int.tryParse(retry ?? '') ?? 60;
+      throw ReplayRefused(429, retrySeconds: seconds.clamp(1, 60));
+    }
     if (response.statusCode != 200 ||
         response.headers.contentType?.mimeType != 'application/json') {
       throw const HttpException('Local replay unavailable');

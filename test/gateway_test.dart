@@ -7,6 +7,57 @@ import 'package:gods_dart_view/data/gateway.dart';
 import 'replay_fixture.dart';
 
 void main() {
+  final token = 'a' * 32;
+  test('a configured service port must be in range', () async {
+    for (final port in [-1, 0, 65536]) {
+      await expectLater(
+        fetchLocalReplay(token, port: port),
+        throwsFormatException,
+      );
+    }
+  });
+  test(
+    'uses the authorization header only and never retries a refused request',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      var calls = 0;
+      server.listen((request) {
+        expect(request.uri.toString(), isNot(contains(token)));
+        expect(request.headers.value('authorization'), 'Bearer $token');
+        final response = request.response;
+        response.statusCode = [401, 403, 429][calls++];
+        response.headers.set('retry-after', '30');
+        response.write('sensitive provider detail');
+        response.close();
+      });
+      for (final status in [401, 403, 429]) {
+        await expectLater(
+          fetchLocalReplay(token, port: server.port),
+          throwsA(
+            isA<ReplayRefused>()
+                .having((e) => e.status, 'status', status)
+                .having(
+                  (e) => e.retrySeconds,
+                  'delay',
+                  status == 429 ? 30 : null,
+                )
+                .having(
+                  (e) => e.toString(),
+                  'redaction',
+                  isNot(contains('sensitive')),
+                ),
+          ),
+        );
+      }
+      await expectLater(
+        fetchLocalReplay('invalid', port: server.port),
+        throwsFormatException,
+      );
+      expect(calls, 3);
+    },
+  );
+
   test(
     'requests the bounded Pacific replay and preserves its positions',
     () async {
@@ -28,7 +79,7 @@ void main() {
         request.response.write(jsonEncode(data));
         request.response.close();
       });
-      final result = await fetchLocalReplay(port: server.port);
+      final result = await fetchLocalReplay(token, port: server.port);
       expect(result.rows, data['rows']);
       expect(result.revision, 1);
       expect(result.timestamp, DateTime.utc(2026, 1, 1, 2));
@@ -52,12 +103,12 @@ void main() {
       res.close();
     });
     await expectLater(
-      fetchLocalReplay(port: server.port),
+      fetchLocalReplay(token, port: server.port),
       throwsA(isA<HttpException>()),
     );
     expect(count, 1);
     await expectLater(
-      fetchLocalReplay(port: server.port),
+      fetchLocalReplay(token, port: server.port),
       throwsFormatException,
     );
   });

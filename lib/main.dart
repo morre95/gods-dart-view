@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 
@@ -7,6 +9,7 @@ import 'data/refresh.dart';
 import 'globe/view.dart';
 import 'globe/layers.dart';
 import 'ui/map_style.dart';
+import 'ui/replay_session.dart';
 import 'layers/quakes.dart';
 import 'ui/events.dart';
 import 'ui/sources.dart';
@@ -43,7 +46,7 @@ class MainApp extends StatelessWidget {
   });
   final bool sample;
   final Future<String> Function() load;
-  final Future<ReplaySnapshot> Function()? loadReplay;
+  final Future<ReplaySnapshot> Function(String)? loadReplay;
   final Cache? cache;
   final ViewState? saved;
   final Day? restored;
@@ -85,7 +88,8 @@ class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
   bool showing = false;
   int _replayRequest = 0;
   bool _loadingReplay = false;
-  bool _replayFailed = false;
+  String? _replayError;
+  Timer? _cooldown;
   List<Quake>? previous;
   List<Marker> markers = const [];
 
@@ -129,6 +133,7 @@ class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _cooldown?.cancel();
     replay.dispose();
     layers.dispose();
     feed.dispose();
@@ -160,26 +165,41 @@ class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
   void _cancelReplayRequest() {
     _replayRequest++;
     _loadingReplay = false;
-    _replayFailed = false;
+    _replayError = null;
   }
 
   Future<void> _loadFlight() async {
+    final code = await askReplaySession(context);
+    if (!mounted || code == null) return;
     final request = ++_replayRequest;
     setState(() => _loadingReplay = true);
     try {
-      final snapshot = await widget.settings.loadReplay!();
+      final snapshot = await widget.settings.loadReplay!(code);
       if (mounted && request == _replayRequest) _startFlight(snapshot);
-    } on Exception {
+    } on Exception catch (error) {
       if (!mounted || request != _replayRequest) return;
       setState(() {
         _loadingReplay = false;
-        _replayFailed = true;
+        _replayError = switch (error) {
+          ReplayRefused(status: 401) => 'Session expired or invalid · Retry',
+          ReplayRefused(status: 403) => 'Replay access denied · Retry',
+          _ => 'Local replay unavailable · Retry',
+        };
+        if (error case ReplayRefused(
+          status: 429,
+          retrySeconds: final seconds?,
+        )) {
+          _cooldown = Timer(Duration(seconds: seconds), () {
+            setState(() => _cooldown = null);
+          });
+          _replayError = null;
+        }
       });
     }
   }
 
   void _startFlight([ReplaySnapshot? snapshot]) {
-    if (_loadingReplay || _replayFailed) setState(_cancelReplayRequest);
+    if (_loadingReplay || _replayError != null) setState(_cancelReplayRequest);
     if (layers.enabled(MapLayer.city)) layers.set(MapLayer.city, false);
     replay.start(
       follow: !MediaQuery.disableAnimationsOf(context),
@@ -321,14 +341,16 @@ class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
           localAction: widget.settings.loadReplay == null
               ? null
               : TextButton.icon(
-                  onPressed: _loadingReplay ? null : _loadFlight,
+                  onPressed: _loadingReplay || _cooldown != null
+                      ? null
+                      : _loadFlight,
                   icon: const Icon(Icons.flight),
                   label: Text(
                     _loadingReplay
                         ? 'Loading local replay…'
-                        : _replayFailed
-                        ? 'Local replay unavailable · Retry'
-                        : 'Play local replay',
+                        : _cooldown != null
+                        ? 'Rate limited · Please wait'
+                        : _replayError ?? 'Play local replay',
                   ),
                 ),
         ),

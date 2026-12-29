@@ -1,23 +1,37 @@
 # Local aircraft replay
 
-GDV 02 is a fictional Pacific flight. The Dart service listens on `127.0.0.1:8787`, needs no credentials and makes no upstream requests. Keep it on loopback. It has no authentication or quotas. The regular Android app works independently, including direct USGS updates and the bundled GDV 01 replay.
+Run a local copy of GDV 02, a fictional Pacific flight, with Dart and a temporary session code. No maintainer account, production key or hosting subscription is needed. Both adapters read the same in-memory flight. Neither makes upstream requests. Direct USGS updates and the bundled GDV 01 replay work independently.
 
 ## Run and test
 
-From the repository root with Dart 3.14.3 or a compatible Dart 3 SDK, run the following commands. The service has its own dependencies and analysis settings.
+From a clean checkout with Dart 3.14.3 or a compatible Dart 3 SDK, run the following commands. Initial package downloads need network access. The service has its own dependencies and analysis settings.
 
 ```sh
 cd service
-dart pub get
+dart pub get --enforce-lockfile
 dart analyze
 dart test
-dart run bin/server.dart
+umask 077
+cp -n .env.example .env
 ```
 
-Leave it running and try this request from a second terminal. The box crosses the date line and contains three positions. The limit selects the first two.
+Generate 32 random lowercase hexadecimal characters in a password manager. In your private `service/.env`, paste them after `GDV_REPLAY_SESSION=`. Leave `GDV_KEYED_FIXTURE_KEY` empty. The [example](.env.example) contains no secrets. Keep the local copy out of Git.
 
 ```sh
-curl --noproxy '*' -fsS 'http://127.0.0.1:8787/v1/aircraft?provider=fixture&west=175&south=40&east=-175&north=60&limit=2'
+dart run bin/server.dart --env-file .env
+```
+
+Expect the loopback address and **Keyed demo: disabled**. The ordinary `fixture` is ready. Stop the process with Ctrl+C.
+
+In a second Bash terminal, use the same code. The example sends the header on standard input to keep the value out of the command line. The box crosses the date line and contains three positions. The limit selects the first two.
+
+```bash
+(
+  read -rsp 'Temporary session code: ' code
+  echo
+  printf 'Authorization: Bearer %s\n' "$code" |
+    curl --noproxy '*' -fsS --header @- 'http://127.0.0.1:8787/v1/aircraft?provider=fixture&west=175&south=40&east=-175&north=60&limit=2'
+)
 ```
 
 ```json
@@ -37,13 +51,49 @@ curl --noproxy '*' -fsS 'http://127.0.0.1:8787/v1/aircraft?provider=fixture&west
 }
 ```
 
+## Configuration and key rotation
+
+The launcher reads a file only with `--env-file PATH`. Use a UTF-8 file up to 4 KiB, one unquoted `NAME=value` per line. Blank lines and lines beginning with `#` are ignored. Duplicate or unknown names fail startup. Shell commands and variable expansion are unsupported. Environment variables override the file, including empty values. If the variables are already set, run `dart run bin/server.dart` without a file.
+
+| Setting | Purpose |
+| --- | --- |
+| `GDV_PORT` | Loopback port from 1 to 65535. Defaults to 8787. |
+| `GDV_USER_LIMIT` | Maximum requests per user per minute, from 1 to 12. Defaults to 12. |
+| `GDV_REPLAY_SESSION` | Required temporary code for the client and service. Use a fresh 32-character lowercase hex value on each start. |
+| `GDV_KEYED_FIXTURE_KEY` | Optional, service-only demo value. Use a different random value of the same format. Never enter it on the phone. |
+
+Use the `keyed-fixture` adapter to rehearse key management. It checks the format and presence of the demo key locally. It cannot validate real provider credentials. Keep API keys, client secrets and upstream refresh tokens on the service, outside the app, WebView, URLs and logs. No live adapter is enabled in this build.
+
+1. **Add a demo key.** Set `GDV_KEYED_FIXTURE_KEY` in the private file. Restart with a fresh session code. Repeat the sample request above with `provider=keyed-fixture`. Expect HTTP 200, source `keyed-fixture` and type `replay`.
+2. **Rotate it.** Replace the value with a new one, restart and repeat the check. For a future approved provider, issue the replacement at the provider first, verify the adapter, then revoke the old key there.
+3. **Remove it.** Clear the field and unset any environment override. Restart. Requests for `keyed-fixture` now return 503. Repeat the original `provider=fixture` request to verify it still returns 200. Revoke any real credential at its issuer when retiring it.
+
+A missing, malformed or session-matching demo key disables just this adapter. Both adapters share the process quota and use separate pending reads. The phone requests only `fixture`.
+
+## Session and quota rules
+
+This is a single-process development service. Keep the plain HTTP listener on loopback and use a trusted development machine and USB connection. Do not expose it publicly. The launcher accepts one local session for 15 minutes. Stop with Ctrl+C to revoke it and restart with a fresh code. The launcher refuses to start without a valid code. Keep session codes out of URLs, source files, build flags and logs.
+
+The service checks the session before reading the provider and again before returning the result. The default limit is 12 valid requests per user per minute. All users share a budget of 40 provider reads per minute. Both counters reset together one minute after the first request. The first ten invalid session attempts in a separate one-minute window receive 401. Further invalid attempts receive 429 until that window ends. These in-memory limits reset on restart.
+
+Only concurrent requests with identical bounds, limits and a matching public permission group can share a provider read. Each caller still spends a user request. Private requests always read separately. The service forgets pending results on completion, failure or timeout. The loader receives typed bounds and service-assigned permissions. There is no outbound networking path in the fixture.
+
+| HTTP status | Meaning |
+| --- | --- |
+| 401 | Missing, invalid, expired or revoked session |
+| 403 | Session lacks replay permission |
+| 429 | Quota reached. `Retry-After` gives the remaining seconds. |
+| 431 | Parsed header fields exceed 4 KiB |
+| 502 or 504 | Provider failure or two-second read timeout |
+| 503 | The requested demo adapter is disabled |
+
 ## Snapshot contract v1
 
-Send a bodyless `GET /v1/aircraft` with a query of up to 256 encoded characters. Use each parameter once. Only `limit` is optional.
+Send a bodyless `GET /v1/aircraft` with the configured host and port (default `Host: 127.0.0.1:8787`), a single `Authorization: Bearer <code>` header and a query of up to 256 encoded characters. Use each parameter once. Only `limit` is optional.
 
 | Parameter | Accepted values |
 | --- | --- |
-| `provider` | `fixture` |
+| `provider` | `fixture` or the optional `keyed-fixture` |
 | `west`, `east` | Finite longitude in degrees from −180 to 180. Width must be positive and at most 60°. A west value greater than east crosses the date line. |
 | `south`, `north` | Finite latitude in degrees from −90 to 90. North must exceed south by at most 30°. |
 | `limit` | Integer from 1 to 9, default 9. Applied once after filtering both sides of the date line. |
@@ -57,25 +107,59 @@ A successful request returns HTTP 200 and JSON with the fields shown above. The 
 
 ## Verify on Android
 
-Follow the [Android build guide](../docs/android.md#build-from-a-checkout) first. Use a test device or emulator where the normal development package can be replaced. The Flutter integration runner installs a test build. With the service running, set `DEVICE_ID` to a device listed by `flutter devices` and run from the repository root.
+Follow the [Android build guide](../docs/android.md#build-from-a-checkout) first. Use a test device or emulator where the normal development package can be replaced. With the regular service running, set `DEVICE_ID` to a device listed by `flutter devices` and run from the repository root.
 
 ```sh
 adb -s "$DEVICE_ID" reverse --no-rebind tcp:8787 tcp:8787
-flutter test integration_test/local_replay_test.dart -d "$DEVICE_ID" --dart-define=GDV_LOCAL_REPLAY=true
 flutter run -d "$DEVICE_ID" --dart-define=GDV_LOCAL_REPLAY=true
 ```
 
-The automated check uses sample earthquakes. The manual app defaults to direct USGS access. Tap **Play local replay**, then **Simulated replay · GDV 02**. The sheet shows **Simulated · Local replay**, the revision, bounds, replay end and fetch time. Hide the flight to discard it. Use the original play icon to start GDV 01 offline.
+The manual app defaults to direct USGS access. Tap **Play local replay**, enter the temporary session code and choose **Load replay**. The app uses the code for one request and does not save it. Tap **Simulated replay · GDV 02** to see the revision, bounds, replay end and fetch time. Hide the flight to discard it. Use the original play icon to start GDV 01 offline.
 
-Only the opt-in debug build offers this control. Each tap requests the full 160° E to 160° W, 40–60° N box with a nine-row limit. The Dart client bypasses proxies, rejects redirects and requires a complete replay within four seconds and 4 KiB. Stop the service with Ctrl+C and try again to see **Local replay unavailable · Retry**. Offline play and earthquake refresh remain available.
+Only the opt-in debug build offers this control. Each confirmed request covers 160° E to 160° W, 40–60° N with a nine-row limit. The Dart client bypasses proxies, rejects redirects and requires a complete replay within four seconds and 4 KiB. It never retries automatically. A rate limit disables the button for the requested 1–60 second cooldown. Offline play and earthquake refresh remain available.
 
-After the check, remove the mapping you added and rebuild the regular APK without the flag.
+For automated checks, stop the regular server and run `dart run test/device_server.dart` in `service/`. This test-only process uses synthetic sessions and a single request per minute. Restart it before each run. Keep the port mapping above and run from the repository root in another terminal. The test runner installs its own APK and uses sample earthquakes.
+
+```sh
+flutter test integration_test/local_replay_test.dart -d "$DEVICE_ID" --dart-define=GDV_LOCAL_REPLAY=true
+```
+
+After the check, stop the test server, remove the mapping you added and rebuild the regular APK without the flag.
 
 ```sh
 adb -s "$DEVICE_ID" reverse --remove tcp:8787
 flutter build apk --debug
 ```
 
+## Check a second instance
+
+Leave the first service on 8787. In another terminal under `service/`, prepare a separate file and put a fresh session code in it. Leave the demo key empty.
+
+```sh
+umask 077
+cp -n .env.example .env.second
+# Edit .env.second before starting the process.
+GDV_PORT=8788 dart run bin/server.dart --env-file .env.second
+```
+
+Repeat the sample request on 8788 using the second code. Both responses should contain the same positions and timestamps. Using the first code against the second service should return 401.
+
+Use the same port for the app, both sides of the USB mapping and the server. The server verifies the exact HTTP host and port. From the repository root, run the following commands and choose **Play local replay** with the second code. Confirm the prompt names `127.0.0.1:8788`, then check the GDV 02 label and positions.
+
+```sh
+adb -s "$DEVICE_ID" reverse --no-rebind tcp:8788 tcp:8788
+flutter run -d "$DEVICE_ID" --dart-define=GDV_LOCAL_REPLAY=true --dart-define=GDV_REPLAY_PORT=8788
+adb -s "$DEVICE_ID" reverse --remove tcp:8788
+```
+
+Stop both servers when finished. Remove the disposable codes from both private files. Rebuild without the flags to restore the usual debug APK.
+
 ## Verification on 29 December 2026
 
 The [integration test](../integration_test/local_replay_test.dart) passed on an Android 16 emulator and a Samsung SM-S921B running Android 17 (API 37, 1080 × 2340, Xclipse 940, WebView 159.0.8154.107). The phone used a temporary application ID with debug build 0.1.0+1. Both runs loaded nine fixes over USB or emulator port forwarding, checked the replay label and revision, verified the plotted latitude, crossed the date line and switched to the bundled flight. The temporary package and port forwarding were removed. Physical renderer profiling remains a [separate check](../docs/device-results.md#physical-phone-gate).
+
+Task 12 repeated this path with an expired session, a permitted request and a rate limit on both devices. A separate disconnected request to a closed loopback port made one attempt and left GDV 01 available. Tests exercised the fixture only. Live upstream permissions and shared hosting remain open.
+
+Task 12a used a clean source export, an empty Dart package cache and two regular launchers on 8787 and 8788. Each accepted its own code, rejected the other and returned identical GDV 02 snapshots. The disabled demo returned 503. The [launcher tests](test/launcher_test.dart) exercised adding, replacing and removing a synthetic demo key and checked responses and process output for both credentials. A debug APK built alongside the private files contained no service configuration or temporary session in its 375 assets.
+
+On the Samsung, forwarding device port 8787 to host port 8788 triggered the expected host mismatch. Setting both ends and the debug client to 8788 passed both integration cases. The second launcher used the test client's synthetic session and `GDV_USER_LIMIT=1` for the rate-limit check. The isolated package and mappings were removed.

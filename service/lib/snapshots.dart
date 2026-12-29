@@ -1,26 +1,23 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-// GDV 02 is fictional. Each row is [UTC milliseconds, lon, lat, ellipsoid m].
-final _flight = [
-  for (var i = 0; i < 9; i++)
-    [
-      DateTime.utc(2026, 1, 1, 0, i * 15).millisecondsSinceEpoch,
-      (344 + 4 * i) % 360 - 180,
-      const [46, 47, 48, 49, 50, 50.5, 50.2, 49.7, 49][i],
-      10800,
-    ],
-];
+import 'access.dart';
+import 'budget.dart';
+import 'provider.dart';
 
-Map<String, Object> _snapshot(Uri uri) {
+({String source, Query query}) _parse(Uri uri) {
   final params = uri.queryParametersAll;
   const keys = {'provider', 'west', 'south', 'east', 'north', 'limit'};
   if (uri.hasScheme ||
       uri.hasAuthority ||
       uri.hasFragment ||
       params.keys.any((key) => !keys.contains(key)) ||
-      params.values.any((values) => values.length != 1) ||
-      params['provider']?.single != 'fixture') {
+      params.values.any((values) => values.length != 1)) {
+    throw const FormatException();
+  }
+  final source = params['provider']?.single;
+  if (source != 'fixture' && source != 'keyed-fixture') {
     throw const FormatException();
   }
   double coordinate(String key, int max) {
@@ -44,37 +41,71 @@ Map<String, Object> _snapshot(Uri uri) {
     throw const FormatException();
   }
 
-  final matches = _flight.where((row) {
-    final lon = row[1], lat = row[2];
-    // Distance east from the western edge also identifies +180 with -180.
-    return (lon - west) % 360 <= width && south <= lat && lat <= north;
-  }).toList();
+  return (
+    source: source!,
+    query: (west: west, south: south, east: east, north: north, limit: limit),
+  );
+}
 
+Map<String, Object> _snapshot(String source, Query query, List<Fix> flight) {
+  final (:west, :south, :east, :north, :limit) = query;
+  final width = (east - west) % 360;
+  final matches = flight
+      .where(
+        (fix) =>
+            (fix.lon - west) % 360 <= width &&
+            south <= fix.lat &&
+            fix.lat <= north,
+      )
+      .take(limit + 1)
+      .toList();
   return {
     'version': 1,
-    'source': 'fixture',
-    'id': 'fixture:GDV02',
+    'source': source,
+    'id': '$source:GDV02',
     'type': 'replay',
-    'timestamp': _flight.last.first,
+    'timestamp': DateTime.utc(2026, 1, 1, 2).millisecondsSinceEpoch,
     'revision': 1,
     'extent': [west, south, east, north],
     'truncated': matches.length > limit,
-    'rows': matches.take(limit).toList(),
+    'rows': [
+      for (final fix in matches.take(limit))
+        [fix.time, fix.lon, fix.lat, fix.height],
+    ],
   };
 }
 
-Future<HttpServer> serve({int port = 8787}) async {
+Future<HttpServer> serve({
+  required Map<String, Session> sessions,
+  int port = 8787,
+  DateTime Function() now = DateTime.now,
+  ReplayProvider? provider,
+  ReplayProvider? keyedFixture,
+}) async {
+  final fixture = provider ?? ReplayProvider();
+  final invalid = Budget(perUser: 10);
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
+  server.idleTimeout = const Duration(seconds: 5);
+  server.serverHeader = null;
   server.listen((request) async {
     final response = request.response;
     response.headers.contentType = ContentType.json;
+    response.headers.set(HttpHeaders.cacheControlHeader, 'no-store');
+    response.headers.set('X-Content-Type-Options', 'nosniff');
     void error(int status, String message) {
       response.statusCode = status;
       response.write(jsonEncode({'error': message}));
     }
 
     try {
-      if (request.method != 'GET') {
+      final headers = request.headers;
+      final session = authenticate(headers, sessions, now());
+      if (headerSize(headers) > 4096) {
+        error(431, 'headers too large');
+      } else if (headers[HttpHeaders.hostHeader]?.join(',') !=
+          '127.0.0.1:${server.port}') {
+        error(400, 'invalid request');
+      } else if (request.method != 'GET') {
         response.headers.set(HttpHeaders.allowHeader, 'GET');
         error(405, 'method not allowed');
       } else if (request.uri.path != '/v1/aircraft') {
@@ -83,13 +114,42 @@ Future<HttpServer> serve({int port = 8787}) async {
           request.headers.chunkedTransferEncoding ||
           request.uri.query.length > 256) {
         error(400, 'invalid request');
+      } else if (session == null) {
+        invalid.charge('unauthorized', now(), newRead: false);
+        response.headers.set(HttpHeaders.wwwAuthenticateHeader, 'Bearer');
+        error(401, 'session required');
+      } else if (!session.canReplay) {
+        error(403, 'access denied');
       } else {
-        response.write(jsonEncode(_snapshot(request.uri)));
+        final (:source, :query) = _parse(request.uri);
+        final adapter = source == 'fixture' ? fixture : keyedFixture;
+        if (adapter == null) {
+          error(503, 'provider disabled');
+        } else {
+          final fixes = await adapter.read(query, session, now());
+          if (authenticate(headers, sessions, now()) != session) {
+            response.headers.set(HttpHeaders.wwwAuthenticateHeader, 'Bearer');
+            error(401, 'session required');
+          } else {
+            response.write(jsonEncode(_snapshot(source, query, fixes)));
+          }
+        }
       }
+    } on QuotaExceeded catch (limit) {
+      response.headers.set(HttpHeaders.retryAfterHeader, limit.retrySeconds);
+      error(429, 'rate limited');
+    } on TimeoutException {
+      error(504, 'provider timed out');
     } on FormatException {
       error(400, 'invalid request');
+    } catch (_) {
+      error(502, 'provider unavailable');
     }
-    await response.close();
+    try {
+      await response.close();
+    } on IOException {
+      // The client closed the connection before the response was delivered.
+    }
   });
   return server;
 }
