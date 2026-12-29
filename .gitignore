@@ -53,5 +53,7 @@ node_modules/
 .env
 .env.local
 .env.*.local
+/service/.env.*
+!/service/.env.example
 *.pem
 *.key
