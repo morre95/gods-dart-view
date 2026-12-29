@@ -81,11 +81,11 @@ Add a versioned ready message, a small marker batch, a pick event and a Flutter 
 
 ### 04. Measure the renderer before expanding
 
-Profile a repeatable camera move with one marker, then a dense sample layer. Record Flutter and globe frame times separately, memory, first usable frame and dropped input.
+Choose a modern Android reference phone. Define the intended graphics settings, scene size and performance targets before profiling. Replay the same camera movement with one marker and then a dense sample layer. Record Flutter and globe frame times separately, memory, time to first usable frame and dropped input.
 
-- [ ] **Acceptance** — A phone report names device, WebView version, sample size and a pass or fail against agreed targets. No blank resume, lost pick or duplicate renderer is accepted.
-- [ ] **Test** — Run the same trace in profile mode on target hardware. Record any unmet threshold before continuing.
-- [ ] **Phone check** — Pan, tilt, open the detail sheet, background, resume and force renderer recreation. Repeat at reduced detail if needed.
+- [ ] **Acceptance** — The report identifies the phone, GPU, screen resolution, Android and WebView versions, graphics settings, sample size and results against each target. No blank resume, lost pick or duplicate renderer is accepted.
+- [ ] **Test** — Run the trace in profile mode. Compare timing and screenshots on the same route after each optimization. Only the intended graphics configuration counts toward acceptance.
+- [ ] **Phone check** — Pan, tilt, open the detail sheet, background, resume and force renderer recreation. Check label sharpness, responsiveness and tap alignment.
 
 **Depends on** 03 · **Estimated scope** Medium
 
@@ -633,7 +633,7 @@ Map scene brightness to a thermal-style palette using the same effect switch. Ke
 
 **Checkpoint after 39**
 
-- [ ] Run the build and regression checks above. Verify touch, readability and normal mode recovery on both target phones.
+- [ ] Run the build and regression checks above. On the target phones, compare the same view in normal, night and thermal modes. Verify touch accuracy, readable labels and recovery from a graphics error.
 
 ## Questions
 
@@ -693,23 +693,23 @@ Run a clean installation without an account or service, then repeat with self-ho
 
 ### 44. Profile sustained use
 
-Compare the initial benchmark with the busiest authorized scene, replay, video and filters. Record memory, frame times, network volume, battery use and thermal behaviour.
+Repeat the initial benchmark on modern Android phones at the intended graphics quality. Add dense tracks, detailed terrain, weather overlays, replay, video and both filters as separate workloads. Record memory, frame times, network volume, battery use and thermal behaviour.
 
-- [ ] **Acceptance** — The supported phone matrix meets agreed budgets. Degraded mode reduces work without changing reported data or hiding source labels.
-- [ ] **Test** — Repeat the task 04 profile in a production-like build. Record sample sizes and unresolved device failures.
-- [ ] **Phone check** — Repeat the same route at normal and reduced quality. Measure idle and background traffic and repeated renderer recreation.
+- [ ] **Acceptance** — Each phone listed as supported meets the agreed performance and visual targets throughout the run. Record failures and gaps in test coverage alongside the proposed minimum requirements.
+- [ ] **Test** — Use a production-like build. Compare the start and end of the same route for frame-time changes, lost detail and input lag. Record run duration and scene size.
+- [ ] **Phone check** — Follow an object while zooming and switching overlays. Check sharpness, responsiveness, background traffic and recovery after repeated renderer recreation.
 
 **Depends on** 04, 43 · **Estimated scope** Medium
 
-**Likely files** `docs/device-results.md`, `lib/globe/quality.dart`, `globe/quality.js`, `test/quality_test.dart`
+**Likely files** `docs/device-results.md`, `integration_test/sustained_use_test.dart`, `globe/metrics.js`
 
-### 45. Prepare an Android release candidate
+### 45. Prepare the APK for GitHub Releases
 
-Prepare a signed Android candidate for public distribution with a matching source revision, installation instructions and contributor build guide. Review data rights, credits, privacy disclosures, permissions, service limits, diagnostics and rollback switches.
+Prepare a signed Android APK for GitHub Releases. Draft notes with the version, matching source tag, changes, supported devices, installation and update steps, provider requirements and known limitations. Link the contributor build guide and privacy notice.
 
-- [ ] **Acceptance** — A clean install passes the smoke test. No private credentials ship. The coverage report lists every requested feature, including regional or unavailable ones.
-- [ ] **Test** — Build from the documented source revision without access to the maintainer’s machine or private credentials. Run the release checks and verify a recovery build.
-- [ ] **Phone check** — Install on a clean phone, inspect the permission prompts and credits, and use the globe without signing in. Test optional setup and removal for enabled integrations. Keep publication separate.
+- [ ] **Acceptance** — The APK version matches the proposed release tag and notes. No private credentials ship. The coverage report lists every requested feature, including regional or unavailable ones.
+- [ ] **Test** — Verify the signed APK and its source revision. Independently build a test APK from that revision without maintainer credentials. Run the release checks and verify a recovery build.
+- [ ] **Phone check** — Follow the release instructions on a clean phone and open the globe without signing in. When a previous release exists, test an in-place update and check that settings and provider choices survive.
 
 **Depends on** 43, 44 · **Estimated scope** Medium
 
@@ -721,11 +721,11 @@ Prepare a signed Android candidate for public distribution with a matching sourc
 
 ## Release checks
 
-- [ ] Match the candidate to its public source revision. Verify installation and build instructions, supported Android versions, privacy notice, provider requirements and credits. Exclude real credentials and restricted sample data from the repository and release files.
+- [ ] Review the GitHub Releases package against the tested revision. Check the signed APK filename and version, source tag, release notes, installation and update steps, build guide, privacy notice, provider requirements and credits. Exclude private credentials and restricted sample data.
 - [ ] Confirm the app opens without registration, a private key or a connected service. Verify task 12b for self-hosted mode and 12c for shared mode. Distinguish shared test support from an available public service.
 - [ ] Before enabling a public shared instance, document its operator, cost ceiling, access policies, provider permissions, data retention and shutdown procedure. Verify direct feeds work during a shared outage.
 - [ ] Install the signed candidate from a clean state. Verify required controls with large text, screen reader and reduced motion.
-- [ ] Pass the documented frame, memory, battery and transfer budgets for all supported device classes. Record Android OS, GPU and WebView versions.
+- [ ] Pass the visual, frame-time, memory, battery and transfer checks on the target modern phones. Publish tested models, graphics requirements, minimum Android version and any coverage gaps.
 - [ ] Confirm source acknowledgements, active agreements, retention limits, credential handling, consent and provider failover. Preserve all applicable upstream notices.
 - [ ] Exercise lost connectivity, missing credentials, cancelled voice, delayed results, device rotation, repeated app switching, renderer loss and recovery.
 - [ ] Attach the feature-by-feature report with **live verified**, **calculated verified**, **simulated verified**, **fixture only**, **unavailable** or **unverified** and actual geographic coverage. Resolve every required gap before claiming full coverage.

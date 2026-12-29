@@ -2,7 +2,7 @@
 
 **Draft for review · 29 December 2026** · [Implementation checklist](todo.md) · [Source checks and provider constraints](sources.md)
 
-**Audience decided.** Gods Dart View will be a public, open-source Flutter app for Android. Anyone should be able to install it, build it from source and configure their own data providers. The app will let people explore Earth, follow moving objects and ask about the layers they see.
+**Audience decided.** Gods Dart View will be a public, open-source Flutter app for modern Android phones. Anyone with a supported phone should be able to install it, build it from source and configure their own data providers. The app will let people explore Earth, follow moving objects and ask about the layers they see.
 
 The feature scope comes from the project discussion and [God’s Eye View at the revision inspected](https://github.com/bilawalsidhu/gods-eye-view/tree/0a679cf4c6eace03f1228ca9d0f56745d435a7ab). This repository has an [MIT license](../LICENSE), a README and development skills. There is no Flutter project or running backend yet.
 
@@ -11,6 +11,20 @@ The feature scope comes from the project discussion and [God’s Eye View at the
 Open the app on a phone, spin the globe, turn on **Earthquakes** and tap a recent event. The Flutter detail sheet should show the same event as the accessible list, with its magnitude, depth, time, source and last refresh. Disconnect the phone. The globe stays usable and the sheet shows the age of the last good data. Reconnect and verify that the layer refreshes once.
 
 Start with a bundled [Natural Earth map](https://www.naturalearthdata.com/about/terms-of-use/) and the [USGS daily earthquake feed](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php). This tests the main interaction without an account. Test one moving object from a fixed recording next. Keep live provider work independent of the renderer experiment.
+
+## Target phones
+
+**Priority decided.** Optimize for high visual quality and responsive interaction on modern Android phones. The first release should keep terrain detailed, labels readable and camera motion smooth while following objects. Check that taps stay accurate with weather overlays, night vision and thermal effects enabled.
+
+Use one high-quality graphics configuration as the proposed baseline. Keep accessibility options such as reduced motion independent of graphics quality. Automatic quality scaling and a separate mode for older phones are outside the initial plan.
+
+Test on two modern phones with different GPUs where available. Record the device models, Android and WebView versions, screen resolution and measured results. Set the minimum supported Android version and graphics requirements after checking dependencies and testing on physical phones. List untested devices separately from confirmed failures.
+
+## Distribution
+
+**GitHub Releases is the sole distribution channel for the first release.** Users will download a signed Android APK from [this repository’s releases](https://github.com/morre95/gods-dart-view/releases). Each release will link to the matching source tag and include installation and update instructions, tested devices, changes, known limitations and any provider setup needed.
+
+Test a clean install for the first release. For subsequent releases, also install the new APK over the previous public version and verify that settings and provider choices survive. Users will check GitHub Releases for updates.
 
 ## Hybrid backend
 
@@ -40,7 +54,7 @@ Start with a bundled [Natural Earth map](https://www.naturalearthdata.com/about/
 
 **Why try this first?** The reference already uses CesiumJS for Earth and camera tracking. Keeping that work in a small bundled scene lets Flutter own the mobile experience. The extra cost is a JavaScript build and an Android bridge. Flutter documents [performance tradeoffs for embedded Android views](https://docs.flutter.dev/platform-integration/android/platform-views). Smooth rendering on any particular phone remains unverified.
 
-**Decision after task 04.** Measure the Flutter UI and the globe separately on the slowest target phone. Try reduced resolution and fewer labels if needed. If touch, rendering, protected messaging or resume still fails, pause more renderer work. Test an Android native globe behind the same interface against the same sample. Choose it only after confirming picking, terrain, overlays and both filter modes. A list remains useful during failure, but a list alone cannot pass the globe milestone.
+**Decision after task 04.** Measure the Flutter UI and the globe separately at the intended graphics quality. If performance falls short, identify the bottleneck and repeat the same test after optimization. If rendering, input, protected messaging or resume still fails, compare a native Android globe behind the same interface using the same sample and quality targets. Check picking, terrain, overlays and both filter modes before switching renderers.
 
 ### How a tap works
 
@@ -66,7 +80,7 @@ Use [the checklist](todo.md) for individual dependencies, files, tests and check
 
 | Tasks | Working result | Key prerequisite |
 | --- | --- | --- |
-| 01–07 | Touchable 3D globe, accessible event list, live earthquakes and recovery | Android phone and renderer test |
+| 01–07 | Touchable 3D globe, accessible event list, live earthquakes and recovery | Renderer test on a modern Android phone at the intended quality |
 | 08–10 | Detailed maps where licensed, plus a replayable moving target | First globe passes measurement |
 | 11–12c | Self-hosted and shared connections, direct feed independence, switching and disconnect | Common service interface, documented setup and protected sessions |
 | 13–15 | Civil and publicly reported military flights, wider coverage | Feed terms, authentication, rate budget |
@@ -78,7 +92,7 @@ Use [the checklist](todo.md) for individual dependencies, files, tests and check
 | 35–36 | Wildfire detections and incident boundaries | NASA key and perimeter source |
 | 37–39 | Instrument display, night vision and thermal looks | GPU budget and accurate touch picking |
 | 40–42 | Grounded text and voice questions | Layer queries, consent and AI budget |
-| 43–45 | Tested Android release candidate and coverage report | All enabled features verified on target hardware |
+| 43–45 | Signed APK, matching source tag, GitHub release notes and coverage report | All enabled features verified on target hardware |
 
 After the globe and snapshot contract work, map detail, effects and public feeds can proceed independently. After the service contract works, ship, satellite, weather, camera and transit adapters can proceed independently. Coordinate changes to the bridge, shared clock and object IDs. Give each new provider its own fixture, failure test, attribution and disable switch.
 
@@ -87,8 +101,6 @@ After the globe and snapshot contract work, map detail, effects and public feeds
 | Decision still open | Proposal and consequence |
 | --- | --- |
 | When should a shared instance go live? | Test shared mode from the start. Offer a public instance once an operator, budget and feed permissions are confirmed. |
-| Where should people install the app? | Start with a signed APK and matching source on GitHub Releases. Decide separately whether to add an app store. |
-| Which devices should it support? | Test the oldest intended phone and a newer one. Record Android and WebView versions, startup, frame times, memory, heat and data use. Set the supported range from those results. |
 | Which regions and budget? | Start globally for earthquakes, use a regional pilot for moving objects and cameras, and require explicit coverage and cost checks before adding worldwide providers. Finland is one documented example. |
 | Which AI providers? | Start with deterministic typed queries. Add one configurable AI service and opt-in voice after checking retention, cost and availability. |
 
