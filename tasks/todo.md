@@ -175,7 +175,7 @@ Build the shared playback path with a time-stamped recording. Smooth only betwee
 
 - [x] **Acceptance** — A labelled replay moves across the date line by the short path. Stale tracks stop. Manual release restores free camera control.
 - [x] **Test** — Replay duplicate, missing, late and widely separated fixes against a controlled clock.
-- [ ] **Phone check** — Follow the sample, hide the layer, then replay it without the optional map tiles enabled.
+- [x] **Phone check** — Follow the sample, hide the layer, then replay it without the optional map tiles enabled.
 
 **Depends on** 04, 05 · **Estimated scope** Medium
 
