@@ -70,7 +70,7 @@ Use the `keyed-fixture` adapter to rehearse key management. It checks the format
 2. **Rotate it.** Replace the value with a new one, restart and repeat the check. For a future approved provider, issue the replacement at the provider first, verify the adapter, then revoke the old key there.
 3. **Remove it.** Clear the field and unset any environment override. Restart. Requests for `keyed-fixture` now return 503. Repeat the original `provider=fixture` request to verify it still returns 200. Revoke any real credential at its issuer when retiring it.
 
-A missing, malformed or session-matching demo key disables just this adapter. Both adapters share the process quota and use separate pending reads. The phone requests only `fixture`.
+The demo adapter stays disabled if its key is missing, malformed or matches the primary session code. Reusing the key as a guest code stops startup. Both adapters share the process quota and use separate pending reads. The phone requests only `fixture`.
 
 ## Session and quota rules
 

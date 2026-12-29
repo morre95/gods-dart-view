@@ -11,6 +11,8 @@ Tap the gear in the globe toolbar to open **Settings → Data providers**. Start
 
 Only GDV 02 accepts a service. USGS, the bundled flight and [optional map layers](android.md#where-the-data-goes) keep their own sources. This version has no live aircraft provider.
 
+The [shared service guide](shared-service.md) covers testing two users on loopback over HTTPS, the operator read cap and the checks required before offering live access. A quota refusal pauses the current test. Editing the session or destination lets you test a different connection. The server still enforces the original quota.
+
 ## Connect or change a flight service
 
 1. Choose **Self-hosted** or **Shared service**. Use **Change service** to replace an existing connection or renew its session.
