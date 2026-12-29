@@ -59,7 +59,9 @@ The launcher reads a file only with `--env-file PATH`. Use a UTF-8 file up to 4 
 | --- | --- |
 | `GDV_PORT` | Loopback port from 1 to 65535. Defaults to 8787. |
 | `GDV_USER_LIMIT` | Maximum requests per user per minute, from 1 to 12. Defaults to 12. |
-| `GDV_REPLAY_SESSION` | Required temporary code for the client and service. Use a fresh 32-character lowercase hex value on each start. |
+| `GDV_READ_LIMIT` | Maximum provider reads per minute across both users and adapters, from 1 to 40. Defaults to 40. |
+| `GDV_REPLAY_SESSION` | Required primary user's temporary code. Use a fresh 32-character lowercase hex value on each start. |
+| `GDV_GUEST_SESSION` | Optional second user's code for `fixture` only. Leave blank for one user. A malformed code or one matching the primary code or demo key stops startup. |
 | `GDV_KEYED_FIXTURE_KEY` | Optional, service-only demo value. Use a different random value of the same format. Never enter it on the phone. |
 
 Use the `keyed-fixture` adapter to rehearse key management. It checks the format and presence of the demo key locally. It cannot validate real provider credentials. Keep API keys, client secrets and upstream refresh tokens on the service, outside the app, WebView, URLs and logs. No live adapter is enabled in this build.
@@ -72,16 +74,16 @@ A missing, malformed or session-matching demo key disables just this adapter. Bo
 
 ## Session and quota rules
 
-This is a single-process development service. Keep the plain HTTP listener on loopback and use a trusted development machine and USB connection. Do not expose it publicly. The launcher accepts one local session for 15 minutes. Stop with Ctrl+C to revoke it and restart with a fresh code. The launcher refuses to start without a valid code. Keep session codes out of URLs, source files, build flags and logs.
+This is a single-process development service. Keep the plain HTTP listener on loopback and use a trusted development machine and USB connection. Do not expose it publicly. The primary and optional guest sessions expire 15 minutes after launch. Stop with Ctrl+C to revoke both and restart with fresh codes. Keep session codes out of URLs, source files, build flags and logs. See the [two-user check](../docs/shared-service.md) for shared mode over HTTPS.
 
-The service checks the session before reading the provider and again before returning the result. The default limit is 12 valid requests per user per minute. All users share a budget of 40 provider reads per minute. Both counters reset together one minute after the first request. The first ten invalid session attempts in a separate one-minute window receive 401. Further invalid attempts receive 429 until that window ends. These in-memory limits reset on restart.
+The service checks the session before reading the provider and again before returning the result. The default limits are 12 valid requests per user and 40 provider reads across users per minute. Both counters reset together one minute after the first accepted request. A failed provider read still consumes its slot. The first ten invalid session attempts in a separate one-minute window receive 401. Further invalid attempts receive 429 until that window ends. These in-memory limits reset on restart.
 
 Only concurrent requests with identical bounds, limits and a matching public permission group can share a provider read. Each caller still spends a user request. Private requests always read separately. The service forgets pending results on completion, failure or timeout. The loader receives typed bounds and service-assigned permissions. There is no outbound networking path in the fixture.
 
 | HTTP status | Meaning |
 | --- | --- |
 | 401 | Missing, invalid, expired or revoked session |
-| 403 | Session lacks replay permission |
+| 403 | Session lacks replay permission or a guest requested the keyed demo |
 | 429 | Quota reached. `Retry-After` gives the remaining seconds. |
 | 431 | Parsed header fields exceed 4 KiB |
 | 502 or 504 | Provider failure or two-second read timeout |
