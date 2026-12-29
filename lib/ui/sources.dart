@@ -61,8 +61,14 @@ class Sources extends StatelessWidget {
           ),
           const Divider(height: 32),
           const Text(
-            'Natural Earth · Public domain map\nCesiumJS · Apache 2.0',
+            'Natural Earth · Public domain map\nCesiumJS · Apache 2.0\n'
+            'Satellite imagery · NASA EOSDIS GIBS Blue Marble\n'
+            'Terrain · Re:Earth Terrain, Mapterhorn (CC BY 4.0), EGM2008 (NGA)\n'
+            'Helsinki 3D · © City of Helsinki 2017, CC BY 4.0. Local subset with a simplified tile index.',
             style: TextStyle(color: secondary),
+          ),
+          const SelectableText(
+            'https://creativecommons.org/licenses/by/4.0/\nhttps://hri.fi/data/en_GB/dataset/helsingin-3d-kaupunkimalli\nhttps://mapterhorn.com/',
           ),
           TextButton(
             onPressed: () => showLicensePage(

@@ -34,6 +34,13 @@ class MapPanel extends StatelessWidget {
             'Re:Earth · Mapterhorn',
             Icons.terrain_outlined,
           ),
+          option(
+            MapLayer.city,
+            'Helsinki in 3D',
+            'Offline · City of Helsinki, 2017',
+            Icons.location_city_outlined,
+            close: () => Navigator.pop(context),
+          ),
           const SizedBox(height: 10),
           OutlinedButton.icon(
             onPressed: () => Navigator.pop(context, 'alps'),
@@ -44,10 +51,18 @@ class MapPanel extends StatelessWidget {
       ),
     ),
   );
-  Widget option(MapLayer id, String title, String source, IconData icon) {
+  Widget option(
+    MapLayer id,
+    String title,
+    String source,
+    IconData icon, {
+    VoidCallback? close,
+  }) {
     final status = layers.status(id);
     final state = switch (status) {
       LayerStatus.loading => 'Loading…',
+      LayerStatus.failed when id == MapLayer.city =>
+        'Local 3D data unavailable or over budget',
       LayerStatus.failed => 'Unavailable · using base map. Switch on to retry.',
       LayerStatus.active => 'On',
       LayerStatus.off => 'Off',
@@ -63,7 +78,10 @@ class MapPanel extends StatelessWidget {
         ),
       ),
       value: layers.enabled(id),
-      onChanged: (value) => layers.set(id, value),
+      onChanged: (value) {
+        layers.set(id, value);
+        if (value) close?.call();
+      },
     );
   }
 }

@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-enum MapLayer { satellite, terrain }
+enum MapLayer { satellite, terrain, city }
 
 enum LayerStatus { off, loading, active, failed }
 

@@ -232,6 +232,7 @@ class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
                 onPick: pick,
                 initialPose: pose,
                 onCamera: (value) {
+                  if (layers.enabled(MapLayer.city)) return;
                   pose = value;
                   _save();
                 },

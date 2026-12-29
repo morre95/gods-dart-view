@@ -1,4 +1,5 @@
-import { CesiumTerrainProvider, UrlTemplateImageryProvider } from '@cesium/engine';
+import { cityLoader } from './cities.mjs';
+import { Cesium3DTileset, CesiumTerrainProvider, UrlTemplateImageryProvider } from '@cesium/engine';
 import { Cartesian3, Cartographic, HeadingPitchRange, Matrix4 } from '@cesium/core';
 import { Layer } from './layers.mjs';
 
@@ -53,6 +54,8 @@ export function createMaps(scene, points, send) {
     };
   }
   const sources = {
+    city: cityLoader(scene, Cesium3DTileset,
+      () => lookAt(scene.camera, 24.95274, 60.16963, 39, -1.02, 170), credit),
     satellite(ready, fail) {
       const provider = new UrlTemplateImageryProvider({
         url: nasa, maximumLevel: 8, hasAlphaChannel: false,

@@ -20,7 +20,7 @@ val scene = tasks.register<Exec>("buildScene") {
 val globeAssets = tasks.register<Sync>("bundleGlobe") {
     val cesium = globeDir.resolve("node_modules/cesium")
     from(globeDir) {
-        include("index.html")
+        include("index.html", "helsinki/**")
         into("globe")
     }
     from(scene) { into("globe") }
