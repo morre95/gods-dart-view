@@ -2,7 +2,9 @@
 
 [Plan](plan.md) · [Research and provider notes](sources.md)
 
-All tasks are proposed and unchecked. Follow dependencies rather than waiting on an unrelated provider. The shortest route to a live demo is **01 → 02 → 03 → 04 and 05 → 06 → 07**. Task 10 then tests motion without a paid feed. Check a task only when its acceptance, test, build and phone checks pass. An accessible sample can keep development moving while the live task stays open.
+The app is intended for public, open-source distribution. The shortest route to a live demo is **01 → 02 → 03 → 04 and 05 → 06 → 07**. Task 10 then tests motion without a paid feed. Tasks 11–12c cover the hybrid backend. Complete 12b for self-hosted connections and 12c for shared connections. Direct public feeds and the core build work independently.
+
+Check a task only when its acceptance, test, build and phone checks pass. A labelled sample can keep development moving while the live task stays open.
 
 ## Verification for every task
 
@@ -19,6 +21,7 @@ Paths below are proposed work areas. `kotlin/` denotes the app’s Android packa
 - [06–07 · First live layer](#first-live-layer)
 - [08–10 · Maps and motion](#maps-and-motion)
 - [11–12 · Data service](#data-service)
+- [12a–12c · Provider setup](#provider-setup)
 - [13–15 · Aircraft](#aircraft)
 - [16–18 · Ships and trails](#ships-and-trails)
 - [19–21 · Satellites](#satellites)
@@ -38,7 +41,7 @@ Paths below are proposed work areas. `kotlin/` denotes the app’s Android packa
 
 Create the Flutter Android shell in a temporary scaffold and bring the generated files into this repository without replacing existing files. Record the Android application ID and tooling in the build notes.
 
-- [ ] **Acceptance** — A clean checkout produces a debug APK. The app opens to a Flutter screen with a named globe area and an accessible status label.
+- [ ] **Acceptance** — A clean checkout produces a debug APK without maintainer accounts, signing keys or provider credentials. The app opens to a Flutter screen with a named globe area and an accessible status label.
 - [ ] **Test** — Run the smoke test and check the generated project diff.
 - [ ] **Phone check** — Install it on a phone and confirm the README, license and existing skills are unchanged.
 
@@ -112,7 +115,7 @@ Declare Android internet access in the main manifest. Read the USGS daily GeoJSO
 
 - [ ] **Acceptance** — A selected event matches its original ID, magnitude and depth in the feed. A bad payload preserves the previous good data.
 - [ ] **Test** — Test reversed coordinates, missing magnitude, invalid points, duplicate IDs and a changed event.
-- [ ] **Phone check** — Compare one current event on the phone with USGS, then select it with TalkBack from the list.
+- [ ] **Phone check** — On a fresh install with no service configured, compare one current event with USGS and select it with TalkBack from the list.
 
 **Depends on** 04, 05 · **Estimated scope** Medium
 
@@ -192,9 +195,9 @@ Create a separate service with a documented, versioned snapshot contract. Serve 
 
 ### 12. Protect provider access
 
-Connect a chosen session mechanism. Keep provider credentials on the service, enforce per-user and shared quotas, coalesce requests and restrict outbound destinations.
+Authenticate only requests to the optional service. Keep private provider credentials on that service, enforce per-user and shared quotas, coalesce requests and restrict outbound destinations.
 
-- [ ] **Acceptance** — Unapproved sessions fail. Identical concurrent reads use one upstream request. Private keys never appear in APK assets, responses or logs.
+- [ ] **Acceptance** — Unapproved sessions fail. Identical public requests with matching permissions can share one upstream read. Private requests remain isolated. Provider secrets never appear in APK assets, responses or logs.
 - [ ] **Test** — Run authorization, request size, host, timeout, redaction and quota tests.
 - [ ] **Phone check** — Test a disconnected client, expired login and a provider rate limit. Verify bounded retries and a usable offline view.
 
@@ -205,6 +208,48 @@ Connect a chosen session mechanism. Keep provider credentials on the service, en
 **Checkpoint after 12**
 
 - [ ] Run the build and regression checks above. Verify that a permitted request succeeds, denied sessions fail, and concurrent requests share work.
+
+## Provider setup
+
+### 12a. Run an independent service
+
+Document how a contributor can configure and run the optional service from source. Include an example configuration with empty secret fields, a fixture provider and steps to add, rotate or remove a provider key.
+
+- [ ] **Acceptance** — A clean checkout serves a labelled fixture without a production key. A missing provider key disables only the affected adapter. The guide names which credentials belong on the service.
+- [ ] **Test** — Run the documented setup in a clean environment. Check the sample configuration and logs for secrets and verify that the fixture makes no paid requests.
+- [ ] **Phone check** — Use the task 11 test client against a second instance and confirm the same sample appears without any maintainer infrastructure.
+
+**Depends on** 11, 12 · **Estimated scope** Medium
+
+**Likely files** `service/README.md`, `service/.env.example`, `service/lib/config.dart`, `service/test/config_test.dart`, `.gitignore`
+
+### 12b. Connect a provider from Settings
+
+Let users choose direct access, a self-hosted service or a shared service for each supported layer. Display its operator, coverage, cost conditions, transmitted data and configuration steps. For a service connection, show the selected HTTPS destination and test compatibility before enabling it.
+
+- [ ] **Acceptance** — Users can test, enable, change and disconnect a service without rebuilding the app. Disconnecting stops its requests, clears its session and removes its cached records. The public earthquake layer remains usable.
+- [ ] **Test** — Cover invalid addresses, failed authentication, incompatible versions, switching services and late replies. Ensure an old session cannot be sent to a new host.
+- [ ] **Phone check** — Start without setup, connect the sample service from 12a, view its labelled track, disconnect and relaunch. Check that the app contacts no disconnected service.
+
+**Depends on** 07, 12a · **Estimated scope** Medium
+
+**Likely files** `lib/ui/providers.dart`, `lib/data/provider_settings.dart`, `lib/data/gateway.dart`, `test/provider_settings_test.dart`, `docs/providers.md`
+
+### 12c. Verify a shared service with two users
+
+Run a second instance with sample data, separate user sessions, per-user limits and an operator spending cap. Require explicit selection before sending any request to the shared instance. Document what the operator must confirm before offering live access.
+
+- [ ] **Acceptance** — Both service modes return the same sample format. One user cannot read another’s private results. Exhausting one user’s quota leaves the other user and direct public feeds working.
+- [ ] **Test** — Exercise two sessions, different entitlements, operator limits and an outage. Confirm that no request silently moves to another operator and late responses cannot overwrite the active layer.
+- [ ] **Phone check** — Keep earthquakes running directly. Switch the sample track from self-hosted to shared, disconnect it and relaunch. Check the displayed source, cleared session and request destinations at each step.
+
+**Depends on** 12, 12b · **Estimated scope** Medium
+
+**Likely files** `service/lib/access.dart`, `service/lib/budget.dart`, `service/test/shared_test.dart`, `integration_test/provider_switch_test.dart`, `docs/shared-service.md`
+
+**Checkpoint after 12c**
+
+- [ ] Run the build and regression checks above. Use one APK for direct, self-hosted and shared access. Confirm that neither an outage nor a quota error reroutes data.
 
 ## Aircraft
 
@@ -636,13 +681,13 @@ Use push-to-talk with an explicit microphone request and a visible transcript. E
 
 ### 43. Exercise the whole Android flow
 
-Run an integrated scenario against reproducible fixtures with the same app paths used for live reads. Record enabled, unsupported and pending features separately. Include every enabled task from 08 through 42 in the run. Pending work blocks any full-coverage claim.
+Run a clean installation without an account or service, then repeat with self-hosted and shared test instances. Use reproducible fixtures with the same app paths used for live reads. Record enabled, unsupported and pending features separately for each mode. Include every enabled task from 08 through 42 in the run. Pending work blocks any full-coverage claim.
 
 - [ ] **Acceptance** — The globe, follow, camera viewer, replay and question sheet agree on selected ID, source and time after rotation and backgrounding. Disabled layers make no requests.
 - [ ] **Test** — Run each enabled adapter’s contract suite. Report fixture-only and skipped live checks separately.
 - [ ] **Phone check** — Launch offline, restore the network, inject a failing provider, follow a target and open another layer. Repeat with TalkBack.
 
-**Depends on** 07, 10, 37 · **Estimated scope** Medium
+**Depends on** 07, 10, 12c, 37 · **Estimated scope** Medium
 
 **Likely files** `integration_test/explore_test.dart`, `integration_test/failure_test.dart`, `docs/coverage.md`
 
@@ -660,11 +705,11 @@ Compare the initial benchmark with the busiest authorized scene, replay, video a
 
 ### 45. Prepare an Android release candidate
 
-Build a signed candidate for the chosen audience. Review data rights, credits, privacy disclosures, permissions, service limits, diagnostics and rollback switches.
+Prepare a signed Android candidate for public distribution with a matching source revision, installation instructions and contributor build guide. Review data rights, credits, privacy disclosures, permissions, service limits, diagnostics and rollback switches.
 
 - [ ] **Acceptance** — A clean install passes the smoke test. No private credentials ship. The coverage report lists every requested feature, including regional or unavailable ones.
-- [ ] **Test** — Run the release checks below and verify a recovery build. Record review before any release.
-- [ ] **Phone check** — Install on a clean phone, inspect the permission prompts and credits, and disable one provider remotely. Keep publication separate.
+- [ ] **Test** — Build from the documented source revision without access to the maintainer’s machine or private credentials. Run the release checks and verify a recovery build.
+- [ ] **Phone check** — Install on a clean phone, inspect the permission prompts and credits, and use the globe without signing in. Test optional setup and removal for enabled integrations. Keep publication separate.
 
 **Depends on** 43, 44 · **Estimated scope** Medium
 
@@ -672,10 +717,13 @@ Build a signed candidate for the chosen audience. Review data rights, credits, p
 
 **Checkpoint after 45**
 
-- [ ] Run the build and regression checks above. Review the tested audience, evidence, coverage gaps and recovery plan before sharing a build.
+- [ ] Run the build and regression checks above. Review installation, source availability, coverage gaps and recovery instructions before sharing a build.
 
 ## Release checks
 
+- [ ] Match the candidate to its public source revision. Verify installation and build instructions, supported Android versions, privacy notice, provider requirements and credits. Exclude real credentials and restricted sample data from the repository and release files.
+- [ ] Confirm the app opens without registration, a private key or a connected service. Verify task 12b for self-hosted mode and 12c for shared mode. Distinguish shared test support from an available public service.
+- [ ] Before enabling a public shared instance, document its operator, cost ceiling, access policies, provider permissions, data retention and shutdown procedure. Verify direct feeds work during a shared outage.
 - [ ] Install the signed candidate from a clean state. Verify required controls with large text, screen reader and reduced motion.
 - [ ] Pass the documented frame, memory, battery and transfer budgets for all supported device classes. Record Android OS, GPU and WebView versions.
 - [ ] Confirm source acknowledgements, active agreements, retention limits, credential handling, consent and provider failover. Preserve all applicable upstream notices.

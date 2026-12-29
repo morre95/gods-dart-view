@@ -2,13 +2,32 @@
 
 **Draft for review · 29 December 2026** · [Implementation checklist](todo.md) · [Source checks and provider constraints](sources.md)
 
-Build a Flutter app that lets someone explore Earth, switch data layers on and off, follow a moving object and ask about what they see. The scope comes from the features discussed in this conversation and [God’s Eye View at the revision inspected](https://github.com/bilawalsidhu/gods-eye-view/tree/0a679cf4c6eace03f1228ca9d0f56745d435a7ab). The Android app has yet to be built. The repository has an MIT license, a README and development skills, with no Flutter project or running backend.
+**Audience decided.** Gods Dart View will be a public, open-source Flutter app for Android. Anyone should be able to install it, build it from source and configure their own data providers. The app will let people explore Earth, follow moving objects and ask about the layers they see.
+
+The feature scope comes from the project discussion and [God’s Eye View at the revision inspected](https://github.com/bilawalsidhu/gods-eye-view/tree/0a679cf4c6eace03f1228ca9d0f56745d435a7ab). This repository has an [MIT license](../LICENSE), a README and development skills. There is no Flutter project or running backend yet.
 
 ## First working version
 
 Open the app on a phone, spin the globe, turn on **Earthquakes** and tap a recent event. The Flutter detail sheet should show the same event as the accessible list, with its magnitude, depth, time, source and last refresh. Disconnect the phone. The globe stays usable and the sheet shows the age of the last good data. Reconnect and verify that the layer refreshes once.
 
 Start with a bundled [Natural Earth map](https://www.naturalearthdata.com/about/terms-of-use/) and the [USGS daily earthquake feed](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php). This tests the main interaction without an account. Test one moving object from a fixed recording next. Keep live provider work independent of the renderer experiment.
+
+## Hybrid backend
+
+**Architecture decided.** The app reads eligible public feeds directly. For advanced features, users can connect their own service or opt into a shared service. Both services support the same app and provider interface. The core app works without signing in.
+
+### Proposed setup for a public installation
+
+| What the user wants | Setup | What happens without it |
+| --- | --- | --- |
+| Explore Earth and try tracking | Install the app. A bundled map and labelled sample track work offline. | No account, key or server is needed. |
+| View recent earthquakes | Enable the public USGS feed with internet access. | Keep the globe usable and show the age of any cached events. |
+| Self-host advanced features | Run the open-source service, configure provider keys there and connect to its HTTPS address in **Settings → Data providers**. | Show setup instructions for affected layers. Direct feeds remain available. |
+| Use a shared service | Review its operator, data handling, coverage, quotas and possible charges. Opt in for the desired layers. The operator manages provider credentials. | Keep those layers off until connected. Local queries still work. |
+
+**Proposed routing rule.** Show the active source for each layer. If a self-hosted flight feed fails, mark that layer stale or unavailable. Never redirect queries, credentials or position data to a different operator without the user choosing it. Keep direct earthquake updates running. Isolate sessions and cached data by service and user.
+
+**Shared service rollout.** Test both service modes with the same sample feed. Before offering a live shared instance, confirm its operator, hosting budget, provider permissions, usage limits and privacy notice. Supporting a shared service does not commit the project to funding one.
 
 ## Proposed design
 
@@ -17,7 +36,7 @@ Start with a bundled [Natural Earth map](https://www.naturalearthdata.com/about/
 | Flutter and Dart | Own layer switches, data freshness, selection, the searchable list, detail sheets, accessibility, preferences and question history for the current session. |
 | Android host | Embed one WebView as a Flutter platform view. Load the packaged globe from a fixed local HTTPS origin. Handle pause, resume, renderer loss and message checks. |
 | CesiumJS globe | Draw terrain, imagery, points, paths and effects. Animate between valid samples. Report picks, camera bounds and capability failures. |
-| Provider service | Use fixed upstream destinations, protect private credentials, share refreshes and enforce access limits. Send small, timestamped results to the phone. Allow direct reads of approved public feeds such as USGS. |
+| Open-source provider service, self-hosted or shared | Protect private credentials and enforce access limits on approved upstream destinations. Send timestamped results to the phone. Share refreshes only for identical public requests with matching access rights. |
 
 **Why try this first?** The reference already uses CesiumJS for Earth and camera tracking. Keeping that work in a small bundled scene lets Flutter own the mobile experience. The extra cost is a JavaScript build and an Android bridge. Flutter documents [performance tradeoffs for embedded Android views](https://docs.flutter.dev/platform-integration/android/platform-views). Smooth rendering on any particular phone remains unverified.
 
@@ -49,7 +68,8 @@ Use [the checklist](todo.md) for individual dependencies, files, tests and check
 | --- | --- | --- |
 | 01–07 | Touchable 3D globe, accessible event list, live earthquakes and recovery | Android phone and renderer test |
 | 08–10 | Detailed maps where licensed, plus a replayable moving target | First globe passes measurement |
-| 11–15 | Protected provider service, civil and publicly reported military flights, wider coverage | Feed terms, authentication, rate budget |
+| 11–12c | Self-hosted and shared connections, direct feed independence, switching and disconnect | Common service interface, documented setup and protected sessions |
+| 13–15 | Civil and publicly reported military flights, wider coverage | Feed terms, authentication, rate budget |
 | 16–18 | Ships and shared history trails | Regional feed first, separate worldwide agreement |
 | 19–21 | Calculated satellites, category controls and orbit paths | Current orbital elements and verified propagation |
 | 22–24 | Transit, rail and clearly simulated road traffic | Approved regional feeds and road geometry |
@@ -66,13 +86,16 @@ After the globe and snapshot contract work, map detail, effects and public feeds
 
 | Decision still open | Proposal and consequence |
 | --- | --- |
-| Personal app or public distribution? | Start with a private Android pilot. Public release adds provider redistribution checks, per-user service controls, a privacy notice and store preparation. Preserve applicable source notices either way. |
+| When should a shared instance go live? | Test shared mode from the start. Offer a public instance once an operator, budget and feed permissions are confirmed. |
+| Where should people install the app? | Start with a signed APK and matching source on GitHub Releases. Decide separately whether to add an app store. |
 | Which devices should it support? | Test the oldest intended phone and a newer one. Record Android and WebView versions, startup, frame times, memory, heat and data use. Set the supported range from those results. |
 | Which regions and budget? | Start globally for earthquakes, use a regional pilot for moving objects and cameras, and require explicit coverage and cost checks before adding worldwide providers. Finland is one documented example. |
-| Which AI and hosting providers? | Keep provider choices open. Start with deterministic typed queries. Add one budget-limited AI service and opt-in voice after checking retention, cost and availability. |
+| Which AI providers? | Start with deterministic typed queries. Add one configurable AI service and opt-in voice after checking retention, cost and availability. |
 
-[AISStream ends on 31 December 2026](https://aisstream.io/). [OpenSky requires a written agreement for operational use](https://opensky-network.org/about/terms-of-use). No worldwide vessel feed, global aircraft rights, paid imagery, video grant or AI budget has been confirmed. A missing grant must remain visible in the coverage report. The pilot can pass independently of full feature coverage.
+[AISStream ends on 31 December 2026](https://aisstream.io/). [OpenSky requires a written agreement for operational use](https://opensky-network.org/about/terms-of-use). No worldwide vessel feed, global aircraft rights, paid imagery, video grant or AI budget has been confirmed. List the exact coverage and prerequisites in each public release. A release of the core app can pass independently of full feature coverage.
 
 ## How to judge completion
 
-The first milestone passes when a real Android phone completes the earthquake flow, survives a renderer restart and shows accurate source status. The complete feature set passes when every requested layer has a verified source for its stated coverage, each filter and voice path works on supported devices, and the [release checks](todo.md#release-checks) pass. Keep failed or unavailable items unchecked. No implementation, device benchmark, live-feed integration, deployment or purchase took place during planning.
+The first milestone passes when a real Android phone completes the earthquake flow, survives a renderer restart and shows accurate source status. A public release also needs a clean build without maintainer credentials, installation instructions, a provider setup guide for enabled integrations, source credits and a privacy notice. A fresh install must work with the optional service disconnected.
+
+The complete feature set passes when every requested layer has a verified source for its stated coverage, each filter and voice path works on supported devices, and the [release checks](todo.md#release-checks) pass. Keep failed or unavailable items unchecked. No implementation, device benchmark, live-feed integration, deployment or purchase took place during planning.
