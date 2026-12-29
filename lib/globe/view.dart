@@ -1,0 +1,222 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show PlatformViewHitTestBehavior;
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'bridge.dart';
+
+typedef Marker = ({String id, double lon, double lat, double? magnitude});
+
+class GlobeView extends StatefulWidget {
+  const GlobeView({
+    super.key,
+    required this.markers,
+    required this.onPick,
+    this.selected,
+  });
+
+  final List<Marker> markers;
+  final String? selected;
+  final ValueChanged<String> onPick;
+
+  @override
+  State<GlobeView> createState() => GlobeViewState();
+}
+
+class GlobeViewState extends State<GlobeView> with WidgetsBindingObserver {
+  MethodChannel? _channel;
+  GlobeBridge? _bridge;
+  Timer? _timeout;
+  List<double>? _pose;
+  int _revision = 0;
+  int _generation = 0;
+  bool _ready = false;
+  bool _failed = false;
+  bool _retried = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didUpdateWidget(GlobeView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.markers != oldWidget.markers ||
+        widget.selected != oldWidget.selected) {
+      _updateMarkers();
+    }
+  }
+
+  void _connect(int id) {
+    if (!mounted) return;
+    final bridge = _bridge = GlobeBridge(id);
+    final channel = _channel = MethodChannel('gdv/globe/$id');
+    channel.setMethodCallHandler((call) async {
+      if (!mounted || channel != _channel) return;
+      if (call.method == 'failure') {
+        if (!_retried) {
+          _retried = true;
+          _restart();
+        } else {
+          _fail();
+        }
+      } else if (call.method == 'event' && call.arguments is String) {
+        final raw = call.arguments as String;
+        switch (bridge.decode(raw)?['kind']) {
+          case 'ready':
+            if (_ready || _failed) return;
+            _timeout?.cancel();
+            setState(() => _ready = true);
+            if (_pose != null) _send('restore', {'pose': _pose});
+            _updateMarkers();
+          case 'pick':
+            final id = bridge.pick(
+              raw,
+              _revision,
+              widget.markers.map((m) => m.id).toSet(),
+            );
+            if (_ready && id != null) widget.onPick(id);
+          case 'camera':
+            _pose = bridge.camera(raw) ?? _pose;
+          case 'error':
+            _fail();
+        }
+      }
+    });
+    _timeout = Timer(const Duration(seconds: 25), _fail);
+    _invoke('open');
+  }
+
+  Future<void> _invoke(String method, [String? data]) async {
+    final channel = _channel;
+    try {
+      await channel?.invokeMethod<void>(method, data);
+    } on PlatformException {
+      if (mounted && _channel == channel) _fail();
+    } on MissingPluginException {
+      if (mounted && _channel == channel) _fail();
+    }
+  }
+
+  void _send(String kind, [Map<String, dynamic> data = const {}]) {
+    if (!_ready) return;
+    _invoke(
+      'send',
+      jsonEncode({'kind': kind, 'v': 1, 'session': _bridge!.session, ...data}),
+    );
+  }
+
+  void _updateMarkers() {
+    if (!_ready) return;
+    _revision++;
+    final rows = widget.markers;
+    for (var start = 0; start == 0 || start < rows.length; start += 128) {
+      _send('markers', {
+        'first': start == 0,
+        'revision': _revision,
+        'rows': [
+          for (final m in rows.skip(start).take(128))
+            [m.id, m.lon, m.lat, m.magnitude, widget.selected == m.id],
+        ],
+      });
+    }
+  }
+
+  void home() => _send('home');
+
+  void focus(Marker marker) => _send('focus', {
+    'lon': marker.lon,
+    'lat': marker.lat,
+    'animate': !MediaQuery.disableAnimationsOf(context),
+  });
+
+  void _disconnect() {
+    _timeout?.cancel();
+    _channel?.setMethodCallHandler(null);
+    _channel = null;
+    _ready = false;
+  }
+
+  void _fail() {
+    if (!mounted) return;
+    _disconnect();
+    setState(() => _failed = true);
+  }
+
+  void _restart() {
+    _disconnect();
+    setState(() {
+      _generation++;
+      _failed = false;
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _invoke('resume');
+    if (state == AppLifecycleState.paused) _invoke('pause');
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _disconnect();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    label: 'Earth globe',
+    explicitChildNodes: true,
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        if (!_failed && defaultTargetPlatform == TargetPlatform.android)
+          ExcludeSemantics(
+            child: PlatformViewLink(
+              key: ValueKey(_generation),
+              viewType: 'gdv/globe',
+              surfaceFactory: (context, controller) => AndroidViewSurface(
+                controller: controller as AndroidViewController,
+                gestureRecognizers: {Factory(() => EagerGestureRecognizer())},
+                hitTestBehavior: PlatformViewHitTestBehavior.opaque,
+              ),
+              onCreatePlatformView: (params) =>
+                  PlatformViewsService.initExpensiveAndroidView(
+                      id: params.id,
+                      viewType: params.viewType,
+                      layoutDirection: TextDirection.ltr,
+                    )
+                    ..addOnPlatformViewCreatedListener(
+                      params.onPlatformViewCreated,
+                    )
+                    ..addOnPlatformViewCreatedListener(_connect)
+                    ..create(),
+            ),
+          ),
+        if (!_ready)
+          Center(
+            child: _failed
+                ? TextButton.icon(
+                    onPressed: () {
+                      _retried = false;
+                      _restart();
+                    },
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Globe unavailable · Retry'),
+                  )
+                : const CircularProgressIndicator(
+                    semanticsLabel: 'Loading globe',
+                  ),
+          ),
+      ],
+    ),
+  );
+}

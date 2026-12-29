@@ -4,7 +4,47 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Package only the browser distribution, without copying generated code into Git.
+val globeDir = rootProject.projectDir.resolve("../globe")
+val scene = tasks.register<Exec>("buildScene") {
+    workingDir(globeDir)
+    inputs.files(globeDir.resolve("scene.js"), globeDir.resolve("package-lock.json"))
+    val bundle = layout.buildDirectory.file("scene/scene.js")
+    outputs.file(bundle)
+    commandLine("node_modules/.bin/esbuild", "scene.js", "--bundle", "--minify",
+        "--define:CESIUM_BASE_URL=\"cesium/\"", "--outfile=${bundle.get().asFile}")
+}
+val globeAssets = tasks.register<Sync>("bundleGlobe") {
+    val cesium = globeDir.resolve("node_modules/cesium")
+    from(globeDir) {
+        include("index.html")
+        into("globe")
+    }
+    from(scene) { into("globe") }
+    from(cesium.resolve("Build/Cesium")) {
+        include("Assets/**", "Widgets/**", "Workers/**", "ThirdParty/**")
+        into("globe/cesium")
+    }
+    from(cesium) {
+        include("LICENSE.md", "ThirdParty.json")
+        into("globe/cesium")
+    }
+    into(layout.buildDirectory.dir("generated/globeAssets"))
+    doFirst {
+        check(cesium.resolve("Build/Cesium/Cesium.js").isFile) {
+            "Run npm ci --prefix globe --ignore-scripts before building Android."
+        }
+    }
+}
+
+dependencies {
+    implementation("androidx.webkit:webkit:1.18.0")
+}
+
+tasks.named("preBuild").configure { dependsOn(globeAssets) }
+
 android {
+    sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/globeAssets").get().asFile)
     namespace = "io.github.morre95.gods_dart_view"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
@@ -15,7 +55,6 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "io.github.morre95.gods_dart_view"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
