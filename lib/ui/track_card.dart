@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/gateway.dart';
 import '../tracks/replay.dart';
 import 'events.dart';
 
@@ -8,13 +9,13 @@ class TrackCard extends StatelessWidget {
     this.track, {
     required this.onOpen,
     required this.onStart,
-    this.localAction,
+    this.serviceAction,
     super.key,
   });
   final Replay track;
   final VoidCallback onOpen;
   final VoidCallback onStart;
-  final Widget? localAction;
+  final Widget? serviceAction;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -39,9 +40,9 @@ class TrackCard extends StatelessWidget {
             ),
           ],
         );
-        return localAction == null
+        return serviceAction == null
             ? offline
-            : Column(children: [offline, ?localAction]);
+            : Column(children: [offline, ?serviceAction]);
       }
       final state = track.finished
           ? 'Finished'
@@ -122,8 +123,9 @@ class TrackCard extends StatelessWidget {
 }
 
 class TrackDetails extends StatelessWidget {
-  const TrackDetails(this.track, {super.key});
+  const TrackDetails(this.track, {this.service, super.key});
   final Replay track;
+  final Destination? service;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: track,
@@ -142,7 +144,11 @@ class TrackDetails extends StatelessWidget {
           Text(
             track.snapshot == null
                 ? 'Simulated · Offline replay'
-                : 'Simulated · Local replay',
+                : service == null
+                ? 'Simulated · Local replay'
+                : service!.mode == ServiceMode.shared
+                ? 'Simulated · Shared service'
+                : 'Simulated · Self-hosted service',
             style: const TextStyle(color: mint),
           ),
           const SizedBox(height: 14),
@@ -157,7 +163,10 @@ class TrackDetails extends StatelessWidget {
           const Text('Altitude 10,800 m · 180× playback'),
           if (track.snapshot case final snapshot?) ...[
             const Divider(height: 28),
-            Text('Local fixture · Revision ${snapshot.revision}'),
+            if (service != null) Text(service!.origin.toString()),
+            Text(
+              '${service == null ? "Local" : "Service"} fixture · Revision ${snapshot.revision}',
+            ),
             const Text('40–60° N · 160° E to 160° W'),
             Text('Replay ends  ${utc(snapshot.timestamp)}'),
             Text('Fetched  ${utc(snapshot.fetched)}'),

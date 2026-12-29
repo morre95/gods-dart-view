@@ -2,6 +2,10 @@ import 'gateway.dart';
 
 typedef RequestFactory = ReplayRequest Function(Destination, String);
 
+class SessionConflict extends FormatException {
+  const SessionConflict() : super('Use a new session for this destination');
+}
+
 class _Session {
   const _Session(this.destination, this.code);
   final Destination destination;
@@ -22,10 +26,10 @@ class ProviderSettings {
 
   Future<bool> testConnection(Destination destination, String code) async {
     discardTest();
-    if (!validSessionCode(code) ||
-        (_active?.code == code &&
-            _active?.destination.origin != destination.origin)) {
-      throw const FormatException('Use a new session for this destination');
+    if (!validSessionCode(code)) throw const FormatException('Invalid session');
+    if (_active?.code == code &&
+        _active?.destination.origin != destination.origin) {
+      throw const SessionConflict();
     }
     final session = _Session(destination, code);
     return await _fetch(session, testing: true) != null;
