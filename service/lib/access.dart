@@ -6,12 +6,14 @@ class Session {
     required this.user,
     required this.expires,
     this.canReplay = true,
+    this.canUseKeyedFixture = false,
     this.publicScope,
   });
 
   final String user;
   final DateTime expires;
   final bool canReplay;
+  final bool canUseKeyedFixture;
   final String? publicScope;
 }
 
