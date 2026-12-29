@@ -6,6 +6,10 @@ The app is intended for public, open-source distribution. The shortest route to 
 
 Check a task only when its acceptance, test, build and phone checks pass. A labelled sample can keep development moving while the live task stays open.
 
+## Current implementation
+
+**29 December 2026.** The [Android prototype](../docs/android.md) includes the offline globe, source controls, searchable USGS layer and recovery. The [test report and screenshots](../docs/device-results.md) record the emulator results and physical device checks still needed. Task 04 remains a hardware gate. The live feed work can be exercised independently through the Flutter list while the graphics decision is pending.
+
 ## Verification for every task
 
 - **Focused test.** Add a failing case first. Run `flutter test <test-file>` for the relevant Dart test, or `flutter test integration_test/<file>.dart -d <device>` for a device scenario. Choose and record test commands for the globe, Android host and service when setting them up. Run their affected suites too.
@@ -41,8 +45,8 @@ Paths below are proposed work areas. `kotlin/` denotes the app’s Android packa
 
 Create the Flutter Android shell in a temporary scaffold and bring the generated files into this repository without replacing existing files. Record the Android application ID and tooling in the build notes.
 
-- [ ] **Acceptance** — A clean checkout produces a debug APK without maintainer accounts, signing keys or provider credentials. The app opens to a Flutter screen with a named globe area and an accessible status label.
-- [ ] **Test** — Run the smoke test and check the generated project diff.
+- [x] **Acceptance** — A clean checkout produces a debug APK without maintainer accounts, signing keys or provider credentials. The app opens to a Flutter screen with a named globe area and an accessible status label.
+- [x] **Test** — Run the smoke test and check the generated project diff.
 - [ ] **Phone check** — Install it on a phone and confirm the README, license and existing skills are unchanged.
 
 **Depends on** no earlier task · **Estimated scope** Medium
@@ -54,7 +58,7 @@ Create the Flutter Android shell in a temporary scaffold and bring the generated
 Package a pinned CesiumJS build, workers and local base image. Mount one Android WebView with a fixed local origin and disabled external navigation. Register the host during Android startup and copy built web assets into the APK.
 
 - [ ] **Acceptance** — A cold launch in airplane mode draws Earth. Pinch, drag and rotate work. A missing graphics capability yields a readable error.
-- [ ] **Test** — Test local asset resolution, worker startup and blocked navigation.
+- [ ] **Test** — Test local asset resolution, worker startup and blocked navigation. Asset and worker checks passed. Direct navigation still needs a device check.
 - [ ] **Phone check** — Try both a real phone and a forced renderer failure. Check that the local scene makes no remote requests.
 
 **Depends on** 01 · **Estimated scope** Medium
@@ -65,8 +69,8 @@ Package a pinned CesiumJS build, workers and local base image. Mount one Android
 
 Add a versioned ready message, a small marker batch, a pick event and a Flutter list with a detail sheet.
 
-- [ ] **Acceptance** — Touching a sample point or its list row opens the same record. Foreign frames, wrong origins, oversized messages and obsolete revisions are ignored.
-- [ ] **Test** — Replay valid, duplicate and malformed messages across a fresh session.
+- [x] **Acceptance** — Touching a sample point or its list row opens the same record. Foreign frames, wrong origins, oversized messages and obsolete revisions are ignored.
+- [x] **Test** — Replay valid, duplicate and malformed messages across a fresh session.
 - [ ] **Phone check** — Tap through an open sheet, rotate, reload and verify that one tap creates one selection.
 
 **Depends on** 02 · **Estimated scope** Medium
@@ -75,7 +79,7 @@ Add a versioned ready message, a small marker batch, a pick event and a Flutter 
 
 **Checkpoint after 03**
 
-- [ ] Run the build and regression checks above. Perform a cold start, spin the globe and open the correct sample sheet offline.
+- [x] Run the build and regression checks above. Perform a cold start, spin the globe and open the correct sample sheet offline. Verified on the emulator.
 
 ## Android feasibility
 
@@ -96,7 +100,7 @@ Choose a modern Android reference phone. Define the intended graphics settings, 
 Give every layer a source entry with coverage, terms, cache limits, required credit, type, observed time, fetch time and failure state. Display it in the sheet and credits view.
 
 - [ ] **Acceptance** — A missing or expired source is labelled. Required credit stays visible over overlays. Sample data cannot appear as observed.
-- [ ] **Test** — Test absent timestamps, failed reads, partial coverage and a valid empty result.
+- [ ] **Test** — Test absent timestamps, failed reads, partial coverage and a valid empty result. The app explains geographic coverage limits. A distinct partial-coverage fixture remains open.
 - [ ] **Phone check** — Switch from a sample to a stale layer with large text and check source and age remain readable.
 
 **Depends on** 03 · **Estimated scope** Medium
@@ -113,8 +117,8 @@ Give every layer a source entry with coverage, terms, cache limits, required cre
 
 Declare Android internet access in the main manifest. Read the USGS daily GeoJSON feed from Dart. Validate coordinates and timestamps before replacing the snapshot. Display points, magnitude, depth, time and a searchable event list.
 
-- [ ] **Acceptance** — A selected event matches its original ID, magnitude and depth in the feed. A bad payload preserves the previous good data.
-- [ ] **Test** — Test reversed coordinates, missing magnitude, invalid points, duplicate IDs and a changed event.
+- [x] **Acceptance** — A selected event matches its original ID, magnitude and depth in the feed. A bad payload preserves the previous good data.
+- [x] **Test** — Test reversed coordinates, missing magnitude, invalid points, duplicate IDs and a changed event.
 - [ ] **Phone check** — On a fresh install with no service configured, compare one current event with USGS and select it with TalkBack from the list.
 
 **Depends on** 04, 05 · **Estimated scope** Medium
@@ -125,8 +129,8 @@ Declare Android internet access in the main manifest. Read the USGS daily GeoJSO
 
 Pause refreshes for hidden layers and background sessions. Keep permitted last-good data with age. Restore the camera, selected ID and switches after recreation.
 
-- [ ] **Acceptance** — Out-of-order responses never replace newer data. Resume starts one refresh and reconnect clears a stale label only after a valid response.
-- [ ] **Test** — Use a controlled clock and reordered replies to test retries, expiry and cancellation.
+- [x] **Acceptance** — Out-of-order responses never replace newer data. Resume starts one refresh and reconnect clears a stale label only after a valid response.
+- [x] **Test** — Use a controlled clock and reordered replies to test retries, expiry and cancellation.
 - [ ] **Phone check** — Disconnect, restart the view, reconnect, then disable Earthquakes. Verify the request count settles to zero.
 
 **Depends on** 06 · **Estimated scope** Medium
@@ -135,7 +139,7 @@ Pause refreshes for hidden layers and background sessions. Keep permitted last-g
 
 **Checkpoint after 07**
 
-- [ ] Run the build and regression checks above. Pick a USGS event from both views, disconnect and recover once.
+- [x] Run the build and regression checks above. Pick a USGS event from both views, disconnect and recover once. Verified on the emulator.
 
 ## Maps and motion
 

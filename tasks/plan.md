@@ -1,10 +1,10 @@
 # Gods Dart View for Android
 
-**Draft for review · 29 December 2026** · [Implementation checklist](todo.md) · [Source checks and provider constraints](sources.md)
+**First Android prototype · 29 December 2026** · [Implementation checklist](todo.md) · [Source checks and provider constraints](sources.md)
 
 **Audience decided.** Gods Dart View will be a public, open-source Flutter app for modern Android phones. Anyone with a supported phone should be able to install it, build it from source and configure their own data providers. The app will let people explore Earth, follow moving objects and ask about the layers they see.
 
-The feature scope comes from the project discussion and [God’s Eye View at the revision inspected](https://github.com/bilawalsidhu/gods-eye-view/tree/0a679cf4c6eace03f1228ca9d0f56745d435a7ab). This repository has an [MIT license](../LICENSE), a README and development skills. There is no Flutter project or running backend yet.
+The feature scope comes from the project discussion and [God’s Eye View at the revision inspected](https://github.com/bilawalsidhu/gods-eye-view/tree/0a679cf4c6eace03f1228ca9d0f56745d435a7ab). The [MIT-licensed](../LICENSE) Flutter prototype now runs on Android. See the [build guide](../docs/android.md) and [emulator results](../docs/device-results.md). The physical phone checks and renderer decision are still open. No backend has been added.
 
 ## First working version
 
