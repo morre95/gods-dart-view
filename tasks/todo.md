@@ -245,9 +245,9 @@ Let users choose direct access, a self-hosted service or a shared service for ea
 
 Run a second instance with sample data, separate user sessions, per-user limits and an operator spending cap. Require explicit selection before sending any request to the shared instance. Document what the operator must confirm before offering live access.
 
-- [ ] **Acceptance** — Both service modes return the same sample format. One user cannot read another’s private results. Exhausting one user’s quota leaves the other user and direct public feeds working.
-- [ ] **Test** — Exercise two sessions, different entitlements, operator limits and an outage. Confirm that no request silently moves to another operator and late responses cannot overwrite the active layer.
-- [ ] **Phone check** — Keep earthquakes running directly. Switch the sample track from self-hosted to shared, disconnect it and relaunch. Check the displayed source, cleared session and request destinations at each step.
+- [x] **Acceptance** — Both operators returned the same nine GDV 02 positions. The [service tests](../service/test/shared_test.dart) verified distinct private responses and permissions, separate user quotas and a combined provider read cap. The guest and direct USGS still worked after the primary user received 429.
+- [x] **Test** — The [widget tests](../test/providers_test.dart) covered switching users after 429, an outage and an old operator's late reply. The [Android switch](../integration_test/provider_switch_test.dart) confirmed the first shared request occurred on **Test connection**. Neither failure rerouted requests.
+- [x] **Phone check** — On 29 December 2026 the [Android 16 emulator](../docs/shared-service.md#verification-on-29-december-2026) showed the correct source during a self-hosted to shared switch with direct USGS. Disconnect and a cold process restart cleared the flight and session. The counters stayed at two self-hosted and five shared connections. Physical phone verification is still open.
 
 **Depends on** 12, 12b · **Estimated scope** Medium
 
@@ -255,7 +255,7 @@ Run a second instance with sample data, separate user sessions, per-user limits 
 
 **Checkpoint after 12c**
 
-- [ ] Run the build and regression checks above. Use one APK for direct, self-hosted and shared access. Confirm that neither an outage nor a quota error reroutes data.
+- [x] Both analyzers, 74 checks and four Android integration cases passed. The [emulator run](../docs/shared-service.md#verification-on-29-december-2026) used one APK for direct USGS, self-hosted and shared replay. Removing the shared route and reaching the primary quota left the self-hosted count unchanged. The service executable and regular debug APK built successfully.
 
 ## Aircraft
 
