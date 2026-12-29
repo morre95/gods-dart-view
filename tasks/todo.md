@@ -221,9 +221,9 @@ Authenticate only requests to the optional service. Keep private provider creden
 
 Document how a contributor can configure and run the optional service from source. Include an example configuration with empty secret fields, a fixture provider and steps to add, rotate or remove a provider key.
 
-- [ ] **Acceptance** — A clean checkout serves a labelled fixture without a production key. A missing provider key disables only the affected adapter. The guide names which credentials belong on the service.
-- [ ] **Test** — Run the documented setup in a clean environment. Check the sample configuration and logs for secrets and verify that the fixture makes no paid requests.
-- [ ] **Phone check** — Use the task 11 test client against a second instance and confirm the same sample appears without any maintainer infrastructure.
+- [x] **Acceptance** — A clean export served GDV 02 as a replay without a production key. The optional keyed demo returned 503 without its service-only key while the ordinary fixture continued serving data. See [configuration and rotation](../service/README.md#configuration-and-key-rotation).
+- [x] **Test** — A fresh Dart cache resolved the lockfile. All 19 service tests passed, including empty example fields, key changes, log and response checks. Both adapters run entirely in memory. The regular debug APK contained no private configuration in its assets.
+- [x] **Phone check** — On 29 December 2026 the [second instance](../service/README.md#check-a-second-instance) on 8788 served the same nine positions as 8787. The Samsung SM-S921B displayed the labelled GDV 02 replay and switched back to GDV 01. The test used the regular Dart launcher without maintainer infrastructure.
 
 **Depends on** 11, 12 · **Estimated scope** Medium
 
