@@ -6,15 +6,18 @@ import 'access.dart';
 import 'budget.dart';
 import 'provider.dart';
 
-Query _parse(Uri uri) {
+({String source, Query query}) _parse(Uri uri) {
   final params = uri.queryParametersAll;
   const keys = {'provider', 'west', 'south', 'east', 'north', 'limit'};
   if (uri.hasScheme ||
       uri.hasAuthority ||
       uri.hasFragment ||
       params.keys.any((key) => !keys.contains(key)) ||
-      params.values.any((values) => values.length != 1) ||
-      params['provider']?.single != 'fixture') {
+      params.values.any((values) => values.length != 1)) {
+    throw const FormatException();
+  }
+  final source = params['provider']?.single;
+  if (source != 'fixture' && source != 'keyed-fixture') {
     throw const FormatException();
   }
   double coordinate(String key, int max) {
@@ -38,10 +41,13 @@ Query _parse(Uri uri) {
     throw const FormatException();
   }
 
-  return (west: west, south: south, east: east, north: north, limit: limit);
+  return (
+    source: source!,
+    query: (west: west, south: south, east: east, north: north, limit: limit),
+  );
 }
 
-Map<String, Object> _snapshot(Query query, List<Fix> flight) {
+Map<String, Object> _snapshot(String source, Query query, List<Fix> flight) {
   final (:west, :south, :east, :north, :limit) = query;
   final width = (east - west) % 360;
   final matches = flight
@@ -55,8 +61,8 @@ Map<String, Object> _snapshot(Query query, List<Fix> flight) {
       .toList();
   return {
     'version': 1,
-    'source': 'fixture',
-    'id': 'fixture:GDV02',
+    'source': source,
+    'id': '$source:GDV02',
     'type': 'replay',
     'timestamp': DateTime.utc(2026, 1, 1, 2).millisecondsSinceEpoch,
     'revision': 1,
@@ -74,8 +80,9 @@ Future<HttpServer> serve({
   int port = 8787,
   DateTime Function() now = DateTime.now,
   ReplayProvider? provider,
+  ReplayProvider? keyedFixture,
 }) async {
-  final source = provider ?? ReplayProvider();
+  final fixture = provider ?? ReplayProvider();
   final invalid = Budget(perUser: 10);
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
   server.idleTimeout = const Duration(seconds: 5);
@@ -114,13 +121,18 @@ Future<HttpServer> serve({
       } else if (!session.canReplay) {
         error(403, 'access denied');
       } else {
-        final query = _parse(request.uri);
-        final fixes = await source.read(query, session, now());
-        if (authenticate(headers, sessions, now()) != session) {
-          response.headers.set(HttpHeaders.wwwAuthenticateHeader, 'Bearer');
-          error(401, 'session required');
+        final (:source, :query) = _parse(request.uri);
+        final adapter = source == 'fixture' ? fixture : keyedFixture;
+        if (adapter == null) {
+          error(503, 'provider disabled');
         } else {
-          response.write(jsonEncode(_snapshot(query, fixes)));
+          final fixes = await adapter.read(query, session, now());
+          if (authenticate(headers, sessions, now()) != session) {
+            response.headers.set(HttpHeaders.wwwAuthenticateHeader, 'Bearer');
+            error(401, 'session required');
+          } else {
+            response.write(jsonEncode(_snapshot(source, query, fixes)));
+          }
         }
       }
     } on QuotaExceeded catch (limit) {
