@@ -2,7 +2,7 @@
 
 **29 December 2026** · Android prototype `0.1.0+1` · [Plan](tasks/plan.md) · [Checklist](tasks/todo.md) · [Build guide](docs/android.md)
 
-[PR #1](https://github.com/morre95/gods-dart-view/pull/1) and [PR #2](https://github.com/morre95/gods-dart-view/pull/2) are merged. Tasks 11–12a are on `main`. Task 12b is on `feature/provider-settings`, based on `99e7e1c`. **Next is the [task 12b physical phone check](tasks/todo.md#12b-connect-a-provider-from-settings)**, followed by task 12c.
+**Next is [task 12c, verify a shared service with two users](tasks/todo.md#12c-verify-a-shared-service-with-two-users).** Start from `main`. Tasks 11–12b are merged through [PR #1](https://github.com/morre95/gods-dart-view/pull/1), [PR #2](https://github.com/morre95/gods-dart-view/pull/2) and [PR #3](https://github.com/morre95/gods-dart-view/pull/3). The checklist now marks the phone checks for tasks 03, 06, 07, 10 and 12b complete.
 
 ## What works
 
@@ -12,15 +12,16 @@
 - **Flight replay** follows a simulated Pacific crossing for 40 seconds. Tap the aircraft for details, drag to release the camera, and use the tracking button to follow again. The user confirmed the earthquake switch and simulated tracking work as expected. Live aircraft positions are still future work.
 - **Settings → Data providers** lets you [test a connection](docs/providers.md) and enable GDV 02. Use trusted HTTPS for remote services. In a normal debug build, the self-hosted mode also accepts the USB loopback sample. Editing the destination drops the entered code. Disconnecting cancels the request and removes the service flight. The app keeps the session in memory only.
 - **Play local replay** appears in a debug build with `--dart-define=GDV_LOCAL_REPLAY=true`. The [service guide](service/README.md) covers temporary session codes, startup, quotas, the v1 contract and Android port forwarding. GDV 02 uses the local service. GDV 01 remains bundled. The normal launcher and integration test use different session setups.
-- The [example configuration](service/.env.example) contains blank secret fields. Start the regular service with `dart run bin/server.dart --env-file .env` from `service/`. The optional keyed demo is simulated. For a second instance, match `GDV_PORT`, the debug client's `GDV_REPLAY_PORT` and both USB ports.
+- The [example configuration](service/.env.example) contains blank secret fields. Start the regular service with `dart run bin/server.dart --env-file .env` from `service/`. The optional keyed demo is simulated. For another self-hosted instance, match `GDV_PORT`, the USB mapping and the address in Settings. Only the separate **Play local replay** prompt uses the build-time `GDV_REPLAY_PORT`.
 
 See [screenshots and layer behavior](docs/maps-and-motion.md) and [provider research](tasks/sources.md).
 
-## Where to start next
+## Task 12c · Shared service
 
-1. Repeat the [provider integration check](docs/providers.md#reproduce-the-android-test) on an unlocked test phone. Use a separate package ID if a personal installation is present. Verify the GDV 02 label and positions, disconnect, cold-launch and check for zero additional service connections. The Samsung was locked during the task 12b attempt. Its isolated package and port forwarding were removed.
-2. Read [task 12c](tasks/todo.md#12c-verify-a-shared-service-with-two-users). The current launcher supports one 15-minute local session. Start with a failing test for two users with independent permissions and quotas. Keep the fixture on loopback and require explicit selection of a shared service.
-3. Keep private credentials on the service. Check provider terms before adding live feeds. No live upstream, paid provider or shared hosting budget has been approved.
+1. Start with a failing two-user service test. The [launcher](service/bin/server.dart) creates one 15-minute session. The [server](service/lib/snapshots.dart) already accepts multiple sessions, and the [budget](service/lib/budget.dart) counts requests per user and provider reads across users. Test different permissions, private results, one user exhausting their quota and the operator cap.
+2. Run a second instance with the same GDV 02 fixture. Keep the development listener on loopback. Shared mode requires a trusted HTTPS endpoint, even in debug builds. Only self-hosted debug connections accept plain HTTP on `127.0.0.1`. Verify that the first request to the shared operator occurs when the user taps **Test connection** for that destination.
+3. Use one APK to switch from self-hosted to shared while direct USGS updates continue. Check the displayed source and request destinations. Simulate an outage and a late reply. Neither a quota error nor an outage may reroute a request. Disconnect and cold-launch to confirm the session and flight are gone and no new service request occurs.
+4. Document the operator, privacy, permissions, quotas and cost controls required before live access. Keep private credentials on the service. No live upstream, paid provider or shared hosting budget has been approved.
 
 Use the repository skills for incremental implementation and testing. Check uncertain reference behavior with REA and current library documentation with Context7. Update the checklist with what was actually tested.
 
@@ -38,6 +39,6 @@ Use the repository skills for incremental implementation and testing. Check unce
 
 Use the [clean checkout commands](docs/android.md#build-from-a-checkout). Run `npm ci --prefix globe --ignore-scripts` before the Android build. Rebuild the APK after changes under `globe/` and after running integration tests.
 
-Both analyzers and 70 checks passed on the task 12b branch, covering 38 Flutter, ten JavaScript, three Android host and 19 Dart service tests. The [provider check and cold restart](docs/providers.md#verification-on-29-december-2026) and both legacy replay integration cases passed on the Android 16 emulator. The [earlier Samsung checks](service/README.md#verification-on-29-december-2026) cover tasks 11–12a. The regular debug APK was rebuilt. No signed release was made.
+For task 12b, both analyzers and 70 checks passed, covering 38 Flutter, ten JavaScript, three Android host and 19 Dart service tests. The [provider check and cold restart](docs/providers.md#verification-on-29-december-2026) and both legacy replay integration cases passed on the Android 16 emulator. The relay counted two connections, one to test and one to play, with none after disconnect. The [Samsung test report](service/README.md#verification-on-29-december-2026) covers tasks 11–12a. The regular debug APK was rebuilt. No signed release was made.
 
-**Open verification** includes [task 04 physical-device profiling](docs/device-results.md#physical-phone-gate), TalkBack, touch gestures, marker heights on steep slopes and real renderer loss. The software emulator missed the proposed frame-time targets. Record phone model, GPU, OS, WebView, results and date before making a renderer decision. GitHub Releases remains the planned distribution channel.
+**Open verification** remains in tasks 01, 02, 04, 05, 08 and 09. The [task 04 physical-device profile](docs/device-results.md#physical-phone-gate) is still needed for the renderer decision. The software emulator missed the proposed frame-time targets. Record phone model, GPU, OS, WebView, settings, results and date. Other open checks include offline navigation and renderer loss, source labels at large text sizes, terrain marker heights and city tile access limits. GitHub Releases remains the planned distribution channel.
