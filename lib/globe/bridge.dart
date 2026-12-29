@@ -34,9 +34,11 @@ class GlobeBridge {
 
   List<double>? camera(String raw) {
     final message = decode(raw);
-    final pose = message?['pose'];
-    if (message?['kind'] != 'camera' ||
-        pose is! List ||
+    return message?['kind'] == 'camera' ? validPose(message?['pose']) : null;
+  }
+
+  static List<double>? validPose(Object? pose) {
+    if (pose is! List ||
         pose.length != 3 ||
         !pose.every((e) => e is num && e.isFinite)) {
       return null;
