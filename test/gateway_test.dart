@@ -8,6 +8,14 @@ import 'replay_fixture.dart';
 
 void main() {
   final token = 'a' * 32;
+  test('a configured service port must be in range', () async {
+    for (final port in [-1, 0, 65536]) {
+      await expectLater(
+        fetchLocalReplay(token, port: port),
+        throwsFormatException,
+      );
+    }
+  });
   test(
     'uses the authorization header only and never retries a refused request',
     () async {

@@ -15,6 +15,8 @@ Future<void> playLocal(
   await tester.tap(find.text(label));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 400));
+  const port = int.fromEnvironment('GDV_REPLAY_PORT', defaultValue: 8787);
+  expect(find.textContaining('127.0.0.1:$port'), findsOneWidget);
   expect(tester.widget<TextField>(find.byType(TextField)).obscureText, isTrue);
   await tester.enterText(find.byType(TextField), 'a' * 32);
   await tester.pump();

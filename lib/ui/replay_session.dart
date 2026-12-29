@@ -15,7 +15,7 @@ Future<String?> askReplaySession(BuildContext context) {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Enter the temporary code for 127.0.0.1:8787. It is used for this request only.',
+              'Enter the temporary code for 127.0.0.1:$localReplayPort. It is used for this request only.',
             ),
             const SizedBox(height: 12),
             TextField(

@@ -54,7 +54,19 @@ class ReplayRefused implements Exception {
 
 bool validSessionCode(String code) => RegExp(r'^[0-9a-f]{32}$').hasMatch(code);
 
-Future<ReplaySnapshot> fetchLocalReplay(String code, {int port = 8787}) async {
+// A malformed override must not send a code to the default instance.
+const localReplayPort = int.fromEnvironment(
+  'GDV_REPLAY_PORT',
+  defaultValue: bool.hasEnvironment('GDV_REPLAY_PORT') ? 0 : 8787,
+);
+
+Future<ReplaySnapshot> fetchLocalReplay(
+  String code, {
+  int port = localReplayPort,
+}) async {
+  if (port < 1 || port > 65535) {
+    throw const FormatException('Invalid replay port');
+  }
   if (!validSessionCode(code)) throw const FormatException('Invalid session');
   final client = HttpClient()..findProxy = null;
   Future<ReplaySnapshot> download() async {
