@@ -1,21 +1,7 @@
 import { BillboardCollection, Material, PolylineCollection } from '@cesium/engine';
 import { Cartesian3, Color, EllipsoidalOccluder } from '@cesium/core';
+import { planeIcon } from './icons.js';
 import { replayPath, totalSeconds } from './tracks.mjs';
-
-function aircraftIcon() {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 96;
-  const g = canvas.getContext('2d');
-  // Eastbound aircraft, outlined for contrast against snow and dark ocean.
-  const path = new Path2D('M88 48 Q87 41 72 41 L59 41 L35 9 L25 9 L38 41 L19 43 L10 32 L5 32 L9 48 L5 64 L10 64 L19 53 L38 55 L25 87 L35 87 L59 55 L72 55 Q87 55 88 48 Z');
-  g.strokeStyle = '#041b2b';
-  g.lineJoin = 'round';
-  g.lineWidth = 6;
-  g.stroke(path);
-  g.fillStyle = '#83ffea';
-  g.fill(path);
-  return canvas;
-}
 
 const position = fix => Cartesian3.fromDegrees(fix.lon, fix.lat, fix.height);
 
@@ -62,7 +48,7 @@ export function createReplay(scene, send) {
       color:Color.fromCssColorString('#64ead7'),
     })});
     points = scene.primitives.add(new BillboardCollection({scene}));
-    plane = points.add({position:path[0],image:aircraftIcon(),width:40,height:40});
+    plane = points.add({position:path[0],image:planeIcon('#83ffea'),width:40,height:40});
     stop = scene.preUpdate.addEventListener(() => frame());
   }
   function hide() {

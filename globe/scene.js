@@ -1,3 +1,4 @@
+import { createAircraft } from './aircraft.js';
 import { createReplay } from './follow.js';
 import { createMaps, lookAt } from './maps.js';
 import { measureRoute } from './metrics.js';
@@ -47,6 +48,7 @@ function start() {
   scene.canvas.addEventListener('webglcontextlost', () => send('error'));
   const points = scene.primitives.add(new C.PointPrimitiveCollection());
   const replay = createReplay(scene, send);
+  const aircraft = createAircraft(scene, send);
   const maps = createMaps(scene, points, send);
   const home = () => {
     const aspect = Math.max(1, scene.canvas.clientWidth / scene.canvas.clientHeight);
@@ -62,7 +64,7 @@ function start() {
   let selectedID;
   const reportPose = () => {
     // The first move is the temporary home view, before Flutter restores state.
-    if (revision < 0 || replay.following) return;
+    if (revision < 0 || replay.following || aircraft.following) return;
     const p = camera.positionCartographic;
     send('camera', {pose: [GeoMath.toDegrees(p.longitude), GeoMath.toDegrees(p.latitude), p.height,
       camera.heading, camera.pitch, camera.roll]});
@@ -71,8 +73,10 @@ function start() {
   widget.screenSpaceEventHandler.setInputAction(({position}) => {
     if (replay.pick(position)) return;
     const horizon = new EllipsoidalOccluder(scene.globe.ellipsoid, camera.positionWC);
-    const id = nearest(points, position, selectedID, p =>
+    const nearestTo = (items, tap, selected) => nearest(items, tap, selected, p =>
       horizon.isPointVisible(p) ? scene.cartesianToCanvasCoordinates(p) : undefined);
+    if (aircraft.pick(position, nearestTo)) return;
+    const id = nearestTo(points, position, selectedID);
     if (typeof id === 'string') send('pick', {id, revision});
   }, C.ScreenSpaceEventType.LEFT_CLICK);
 
@@ -84,9 +88,16 @@ function start() {
     const msg = JSON.parse(event.data);
     if (msg.v !== 1 || msg.session !== session) return;
     if (['focus','alps','home'].includes(msg.kind) ||
-        (msg.kind === 'layer' && msg.layer === 'city' && msg.enabled)) replay.release();
+        (msg.kind === 'layer' && msg.layer === 'city' && msg.enabled)) {
+      replay.release();
+      aircraft.release();
+    }
     if (msg.kind === 'flight') {
+      if (msg.following) aircraft.release();
       replay.change(msg);
+    } else if (msg.kind === 'aircraft') {
+      if (msg.following !== null) replay.release();
+      aircraft.change(msg);
     } else if (msg.kind === 'markers' && msg.revision >= revision) {
       if (msg.first) {
         selectedID = undefined;
