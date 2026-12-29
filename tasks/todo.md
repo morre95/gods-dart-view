@@ -8,7 +8,7 @@ Check a task only when its acceptance, test, build and phone checks pass. A labe
 
 ## Current implementation
 
-**29 December 2026.** The [Android prototype](../docs/android.md) includes the offline globe, source controls, searchable USGS layer and recovery. The [test report and screenshots](../docs/device-results.md) record the emulator results and physical device checks still needed. Task 04 remains a hardware gate. The live feed work can be exercised independently through the Flutter list while the graphics decision is pending.
+**29 December 2026.** The [Android prototype](../docs/android.md) includes the offline globe, source controls, searchable USGS layer and recovery. The [test report and screenshots](../docs/device-results.md) record the emulator results and physical device checks still needed. Task 04 remains a hardware gate. The [maps and motion prototype](../docs/maps-and-motion.md) was exercised on the Android emulator. All physical device checks for 08–10 remain open.
 
 ## Verification for every task
 
@@ -143,12 +143,14 @@ Pause refreshes for hidden layers and background sessions. Keep permitted last-g
 
 ## Maps and motion
 
+[Test results and screenshots](../docs/maps-and-motion.md) · The default build uses keyless services for the two opt-in online layers. The licensed city trial uses a local dataset and no paid API.
+
 ### 08. Load detailed imagery and terrain
 
 Add a licensed imagery and elevation configuration with the bundled globe as fallback. Limit tile requests to the visible area and preserve credits.
 
 - [ ] **Acceptance** — Supported areas gain detail. Denied tiles, no entitlement and offline mode each fall back without losing selection or showing a secret.
-- [ ] **Test** — Test allowed sources, missing keys and tile load errors. Check the selected provider’s mobile terms.
+- [x] **Test** — Test allowed sources, missing keys and tile load errors. Check the selected provider’s mobile terms. Both online layers support clients without keys. Tested rejection, offline fallback and recovery.
 - [ ] **Phone check** — Zoom into sloped terrain, remove access and check fallback, marker height and attribution.
 
 **Depends on** 04, 05 · **Estimated scope** Medium
@@ -159,7 +161,7 @@ Add a licensed imagery and elevation configuration with the bundled globe as fal
 
 Add an optional city detail switch after checking the chosen provider’s Android embedding, credits, key restrictions, terms and cost controls.
 
-- [ ] **Acceptance** — An approved test city loads with visible attribution and a measured request budget. Switching off releases the layer. With no grant the switch explains why.
+- [x] **Acceptance** — An approved test city loads with visible attribution and a measured request budget. Switching off releases the layer. With no grant the switch explains why. Helsinki uses 16 local mesh tiles and zero city network requests.
 - [ ] **Test** — Exercise grant, denial and budget exhaustion using fixtures, then check an authorized city on a phone.
 - [ ] **Phone check** — Compare the same city before and after toggling, then force a quota error. Keep live acceptance open without a grant.
 
@@ -171,8 +173,8 @@ Add an optional city detail switch after checking the chosen provider’s Androi
 
 Build the shared playback path with a time-stamped recording. Smooth only between good fixes and let the user follow or release the object.
 
-- [ ] **Acceptance** — A labelled replay moves across the date line by the short path. Stale tracks stop. Manual release restores free camera control.
-- [ ] **Test** — Replay duplicate, missing, late and widely separated fixes against a controlled clock.
+- [x] **Acceptance** — A labelled replay moves across the date line by the short path. Stale tracks stop. Manual release restores free camera control.
+- [x] **Test** — Replay duplicate, missing, late and widely separated fixes against a controlled clock.
 - [ ] **Phone check** — Follow the sample, hide the layer, then replay it without the optional map tiles enabled.
 
 **Depends on** 04, 05 · **Estimated scope** Medium
@@ -181,7 +183,7 @@ Build the shared playback path with a time-stamped recording. Smooth only betwee
 
 **Checkpoint after 10**
 
-- [ ] Run the build and regression checks above. Follow a sample across the date line on the basic globe. Repeat with each approved enhancement.
+- [x] Run the build and regression checks above. Follow a sample across the date line on the basic globe. Repeat with each approved enhancement. Verified on the emulator with the base map and both online enhancements. Starting the Pacific flight closes the Helsinki preview.
 
 ## Data service
 

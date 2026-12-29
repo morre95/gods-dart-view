@@ -1,6 +1,6 @@
 # Running Gods Dart View on Android
 
-The first build opens an interactive 3D Earth and shows recent earthquakes. It uses no account, token or server of your own. The map is packaged with the APK. Live reports require a connection to USGS. This app is for exploration and should never be used for emergency alerts.
+Explore recent earthquakes on a 3D Earth, try the [map layers and flight replay](maps-and-motion.md), or open the Helsinki city preview. It uses no account, token or server of your own. The basic map, city preview and simulated flight are packaged with the APK. Live reports require a connection to USGS. This app is for exploration and should never be used for emergency alerts.
 
 ## Build from a checkout
 
@@ -13,7 +13,7 @@ npm ci --prefix globe --ignore-scripts
 flutter pub get
 flutter analyze
 flutter test
-node --test globe/picking.test.mjs
+node --test globe/*.test.mjs
 flutter build apk --debug
 (cd android && ./gradlew :app:testDebugUnitTest)
 ```
@@ -28,10 +28,13 @@ The Android project currently uses debug signing. Do not distribute this build a
 2. Open the list beside **Earthquakes**. Search by place or USGS event ID. The newest reports are first. Choose one and tap **Show on globe**. Tap its white ring to reopen the record. The list also works while the renderer loads or if the renderer fails.
 3. Open **Sources and credits** for publication and download times or switch to **Use sample data**. The three simulated records are fictional. The app remembers this choice. Choose **Use USGS data** to switch back.
 4. To check disconnection, load a report and restart in airplane mode. The cached layer shows **Stale** with its age. Reconnect and use the refresh arrow or wait for the next scheduled check. Turn off the layer to stop polling and hide its points.
+5. Open **Map layers** in the top bar. Enable **Satellite imagery** and **3D terrain**, wait for the layers to load, then choose **Visit the Alps**. To see the city without a connection, turn the online switches off and select **Helsinki in 3D**.
+6. Press play beside **Flight replay**. Tap the aircraft or its name for details. Drag to release the camera, use the crosshair beside playback to follow again, or use the X to hide the aircraft.
 
 ## Where the data goes
 
-- The Flutter app reads the [USGS daily earthquake feed](https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson) directly over HTTPS. This contacts USGS on first launch. Search, selection and camera movement stay on the device. No location permission is requested. USGS publishes [feed details](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php) and [credit and reuse guidance](https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits).
+- The Flutter app reads the [USGS daily earthquake feed](https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson) directly over HTTPS. This contacts USGS on first launch. Earthquake searches and selections stay on the device. No location permission is requested. USGS publishes [feed details](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php) and [credit and reuse guidance](https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits).
+- Optional online map layers start off. When enabled, the geographic tile requests reveal the viewed area and network address to NASA GIBS and/or Re:Earth. These providers do not receive the USGS search text. See [map source notes](maps-and-motion.md#data-and-credits) for the feeds and licenses.
 - The list includes earthquakes of all reported magnitudes, excluding other event types. Missing magnitudes are shown as a dash. Red means M4.5 or greater. Amber includes smaller events and unreported magnitudes. USGS can revise or remove records. Coverage varies by region.
 - The app validates the complete response, limits downloads to 8 MiB and times out after 15 seconds. The source time controls freshness. After a successful refresh the next check is in one minute. After failures it retries in one, two, then five minutes while visible. A failed refresh or a snapshot at least five minutes old is labelled stale. Snapshots at least 24 hours old are hidden. The saved copy is checked again on startup.
 - Android private storage outside device backups holds the last accepted feed, fetch time, camera, selected ID and switches. Clear the app's local storage to erase these. A restart can restore the selected marker without reopening the sheet.

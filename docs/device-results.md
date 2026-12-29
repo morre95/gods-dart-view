@@ -48,4 +48,4 @@ Proposed reference phone for the first profile run is a Pixel 9a. Record the act
 - Check 20 marker taps, a pinch, multi-touch rotation, tilt, background/resume, renderer process loss and recovery. Require zero lost or duplicate selections and no blank resumes. Verify the list and details with TalkBack, large text and reduced motion.
 - Check platform WebView traffic in sample mode to confirm zero external requests. Disable Earthquakes and confirm polling stops on the device. Run a fresh live comparison before relying on these results.
 
-Keep the renderer decision open until these checks pass. The local raster is intentionally limited to the first milestone. Detailed terrain, moving layers and services remain future work.
+Keep the renderer decision open until these checks pass. The [maps and motion report](maps-and-motion.md) covers the subsequent optional layers and replay. Real-device profiling remains pending.
