@@ -30,6 +30,7 @@ The Android project currently uses debug signing. Do not distribute this build a
 4. To check disconnection, load a report and restart in airplane mode. The cached layer shows **Stale** with its age. Reconnect and use the refresh arrow or wait for the next scheduled check. Turn off the layer to stop polling and hide its points.
 5. Open **Map layers** in the top bar. Enable **Satellite imagery** and **3D terrain**, wait for the layers to load, then choose **Visit the Alps**. To see the city without a connection, turn the online switches off and select **Helsinki in 3D**.
 6. Press play beside **Flight replay**. Tap the aircraft or its name for details. Drag to release the camera, use the crosshair beside playback to follow again, or use the X to hide the aircraft.
+7. Open the gear for **Data providers**. Choose direct USGS or sample earthquakes, or [test a flight service](providers.md) for GDV 02. Disconnect there to remove the service replay.
 
 ## Where the data goes
 
@@ -42,6 +43,6 @@ The Android project currently uses debug signing. Do not distribute this build a
 
 ## Development
 
-To try the optional **GDV 02** flight, follow the [local replay guide](../service/README.md). It uses a debug flag and a loopback connection to a separate Dart package. The default build needs no service setup.
+The [USB sample](providers.md#try-the-task-12a-sample-over-usb) works in the standard debug build. The separate [one-request debug prompt](../service/README.md#verify-on-android) still uses a build flag. The default build needs no service setup.
 
 Edit the sources in `globe/` and rebuild the APK for scene changes. Flutter hot reload cannot update packaged web assets. Rerun npm installation after changes to the lockfile. Tests use synthetic data except for the separately documented manual live check. To roll back a local installation, reinstall the previous compatible build from the same signing identity. Reverting the implementation branch leaves the previous planning-only repository without an APK.

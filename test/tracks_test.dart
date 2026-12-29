@@ -31,8 +31,18 @@ void main() {
     replay.togglePlay();
     expect(calls.last['action'], 'start');
     expect(calls.last['rows'], snapshot.rows);
+    replay.receive({
+      'revision': calls.last['revision'],
+      'elapsed': 1,
+      'lon': 165,
+      'lat': 46,
+      'following': true,
+    });
     replay.hide();
     expect(replay.snapshot, isNull);
+    expect(replay.lon, isNull);
+    expect(replay.lat, isNull);
+    expect(replay.elapsed, 0);
     replay.start();
     expect(calls.last, isNot(contains('rows')));
   });

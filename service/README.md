@@ -107,6 +107,8 @@ A successful request returns HTTP 200 and JSON with the fields shown above. The 
 
 ## Verify on Android
 
+Use the [Settings guide](../docs/providers.md#try-the-task-12a-sample-over-usb) to connect the normal debug app, change ports or disconnect without rebuilding. The following instructions cover the separate one-request debug prompt.
+
 Follow the [Android build guide](../docs/android.md#build-from-a-checkout) first. Use a test device or emulator where the normal development package can be replaced. With the regular service running, set `DEVICE_ID` to a device listed by `flutter devices` and run from the repository root.
 
 ```sh

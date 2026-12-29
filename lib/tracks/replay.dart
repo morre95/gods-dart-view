@@ -60,6 +60,8 @@ class Replay extends ChangeNotifier {
 
   void hide() {
     _snapshot = null;
+    lon = lat = null;
+    elapsed = 0;
     playing = following = visible = false;
     _command('hide');
   }

@@ -233,9 +233,9 @@ Document how a contributor can configure and run the optional service from sourc
 
 Let users choose direct access, a self-hosted service or a shared service for each supported layer. Display its operator, coverage, cost conditions, transmitted data and configuration steps. For a service connection, show the selected HTTPS destination and test compatibility before enabling it.
 
-- [ ] **Acceptance** — Users can test, enable, change and disconnect a service without rebuilding the app. Disconnecting stops its requests, clears its session and removes its cached records. The public earthquake layer remains usable.
-- [ ] **Test** — Cover invalid addresses, failed authentication, incompatible versions, switching services and late replies. Ensure an old session cannot be sent to a new host.
-- [ ] **Phone check** — Start without setup, connect the sample service from 12a, view its labelled track, disconnect and relaunch. Check that the app contacts no disconnected service.
+- [x] **Acceptance** — [Data providers](../docs/providers.md) supports testing, enabling, changing and disconnecting without a rebuild. Disconnect closes the connection and clears the in-memory session, track and positions. Direct USGS and offline playback remain available.
+- [x] **Test** — [Connection tests](../test/provider_settings_test.dart) and [widget tests](../test/providers_test.dart) cover invalid origins, refused sessions, incompatible versions, switching, stale replies and closing a pending socket. A separate local TLS check verified certificate rejection, redirects and distinct sessions for two origins.
+- [ ] **Phone check** — Start without setup, connect the sample service from 12a, view its labelled track, disconnect and relaunch. Confirm zero additional service connections. The [emulator check](../docs/providers.md#verification-on-29-december-2026) passed on 29 December 2026. Repeat on an unlocked physical phone.
 
 **Depends on** 07, 12a · **Estimated scope** Medium
 

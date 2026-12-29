@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
+
 /// Only a full GDV 02 run fits the 40-second playback controls.
 class ReplaySnapshot {
   ReplaySnapshot._(this.revision, this.timestamp, this.rows)
@@ -54,6 +56,53 @@ class ReplayRefused implements Exception {
 
 bool validSessionCode(String code) => RegExp(r'^[0-9a-f]{32}$').hasMatch(code);
 
+enum ServiceMode { selfHosted, shared }
+
+/// A reviewed origin. Check the original spelling before URI normalization
+/// can discard empty credentials, dot segments or an empty port.
+final class Destination {
+  const Destination._(this.mode, this.origin);
+  final ServiceMode mode;
+  final Uri origin;
+
+  static Destination? tryParse(
+    ServiceMode mode,
+    String address, {
+    bool allowLoopback = false,
+  }) {
+    if (address.length > 270) return null;
+    final match = RegExp(
+      r'^(https?)://([a-zA-Z0-9.-]+|\[[0-9a-fA-F:]+\])(?::([1-9][0-9]{0,4}))?/?$',
+    ).firstMatch(address);
+    if (match == null) return null;
+    final host = match[2]!;
+    if (match[1] == 'http' &&
+        !(kDebugMode &&
+            allowLoopback &&
+            mode == ServiceMode.selfHosted &&
+            host == '127.0.0.1' &&
+            match[3] != null)) {
+      return null;
+    }
+    if (host.length > 253) return null;
+    if (RegExp(r'^[0-9.]+$').hasMatch(host)) {
+      if (InternetAddress.tryParse(host)?.address != host) return null;
+    } else if (!host.startsWith('[')) {
+      for (final label in host.split('.')) {
+        if (label.isEmpty ||
+            label.length > 63 ||
+            label.startsWith('-') ||
+            label.endsWith('-')) {
+          return null;
+        }
+      }
+    }
+    final uri = Uri.tryParse(address);
+    if (uri == null || uri.port > 65535) return null;
+    return Destination._(mode, Uri.parse(uri.origin));
+  }
+}
+
 // A malformed override must not send a code to the default instance.
 const localReplayPort = int.fromEnvironment(
   'GDV_REPLAY_PORT',
@@ -67,17 +116,47 @@ Future<ReplaySnapshot> fetchLocalReplay(
   if (port < 1 || port > 65535) {
     throw const FormatException('Invalid replay port');
   }
-  if (!validSessionCode(code)) throw const FormatException('Invalid session');
-  final client = HttpClient()..findProxy = null;
-  Future<ReplaySnapshot> download() async {
+  return ReplayRequest._(Uri.http('127.0.0.1:$port'), code).run();
+}
+
+/// One client per request, so cancellation closes only this connection.
+class ReplayRequest {
+  ReplayRequest(Destination destination, String code)
+    : this._(destination.origin, code);
+  ReplayRequest._(this._origin, this._code);
+  final Uri _origin;
+  final String _code;
+  HttpClient? _client;
+
+  void cancel() {
+    _client?.close(force: true);
+    _client = null;
+  }
+
+  Future<ReplaySnapshot> run() async {
+    if (!validSessionCode(_code)) {
+      throw const FormatException('Invalid session');
+    }
+    final client = _client = HttpClient()..findProxy = null;
+    try {
+      return await _download(client).timeout(const Duration(seconds: 4));
+    } finally {
+      cancel();
+    }
+  }
+
+  Future<ReplaySnapshot> _download(HttpClient client) async {
     final request = await client.getUrl(
-      Uri.parse(
-        'http://127.0.0.1:$port/v1/aircraft?provider=fixture'
-        '&west=160&south=40&east=-160&north=60&limit=9',
+      _origin.resolve(
+        '/v1/aircraft?provider=fixture&west=160&south=40&east=-160&north=60&limit=9',
       ),
     );
+    if (_client == null) {
+      request.abort();
+      throw const HttpException('Cancelled');
+    }
     request.followRedirects = false;
-    request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $code');
+    request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $_code');
     final response = await request.close();
     final status = response.statusCode;
     if (status == 401 || status == 403) throw ReplayRefused(status);
@@ -88,7 +167,7 @@ Future<ReplaySnapshot> fetchLocalReplay(
     }
     if (response.statusCode != 200 ||
         response.headers.contentType?.mimeType != 'application/json') {
-      throw const HttpException('Local replay unavailable');
+      throw const HttpException('Replay unavailable');
     }
     final bytes = <int>[];
     await for (final chunk in response) {
@@ -96,11 +175,5 @@ Future<ReplaySnapshot> fetchLocalReplay(
       bytes.addAll(chunk);
     }
     return ReplaySnapshot.parse(jsonDecode(utf8.decode(bytes)));
-  }
-
-  try {
-    return await download().timeout(const Duration(seconds: 4));
-  } finally {
-    client.close(force: true);
   }
 }
