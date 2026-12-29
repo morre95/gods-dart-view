@@ -79,4 +79,12 @@ void main() {
       await check(431, auth: 'Bearer $token', padding: 5000);
     },
   );
+
+  test('invalid sessions cannot spend the approved user quota', () async {
+    for (var i = 0; i < 10; i++) {
+      await check(401);
+    }
+    await check(429);
+    await check(200, auth: 'Bearer $token');
+  });
 }
