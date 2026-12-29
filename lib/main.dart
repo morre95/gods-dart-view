@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'data/cache.dart';
 import 'data/refresh.dart';
 import 'globe/view.dart';
+import 'globe/layers.dart';
+import 'ui/map_style.dart';
 import 'layers/quakes.dart';
 import 'ui/events.dart';
 import 'ui/sources.dart';
@@ -65,6 +67,7 @@ class Explorer extends StatefulWidget {
 }
 
 class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
+  final layers = MapLayers();
   final globe = GlobalKey<GlobeViewState>();
   late final Feed feed;
   String? selected;
@@ -111,6 +114,7 @@ class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    layers.dispose();
     feed.dispose();
     super.dispose();
   }
@@ -135,6 +139,11 @@ class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
     } finally {
       showing = false;
     }
+  }
+
+  Future<void> maps() async {
+    final tour = await sheet<String>((_) => MapPanel(layers));
+    if (mounted && tour == 'alps') globe.currentState?.alps();
   }
 
   Future<void> sources() async {
@@ -193,6 +202,11 @@ class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
         ),
         actions: [
           IconButton(
+            tooltip: 'Map layers',
+            onPressed: maps,
+            icon: const Icon(Icons.layers_outlined),
+          ),
+          IconButton(
             tooltip: 'Reset globe',
             onPressed: () => globe.currentState?.home(),
             icon: const Icon(Icons.center_focus_strong),
@@ -212,6 +226,7 @@ class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
             Expanded(
               child: GlobeView(
                 key: globe,
+                layers: layers,
                 markers: feed.visible ? markers : const [],
                 selected: selected,
                 onPick: pick,

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'bridge.dart';
+import 'layers.dart';
 
 typedef Marker = ({String id, double lon, double lat, double? magnitude});
 
@@ -17,11 +18,13 @@ class GlobeView extends StatefulWidget {
     required this.markers,
     required this.onPick,
     this.selected,
+    this.layers,
     this.initialPose,
     this.onCamera,
   });
 
   final List<Marker> markers;
+  final MapLayers? layers;
   final String? selected;
   final List<double>? initialPose;
   final ValueChanged<List<double>>? onCamera;
@@ -101,6 +104,9 @@ class GlobeViewState extends State<GlobeView> with WidgetsBindingObserver {
             setState(() => _ready = true);
             if (_pose != null) _send('restore', {'pose': _pose});
             _updateMarkers();
+            widget.layers?.connect((data) => _send('layer', data));
+          case 'layer':
+            if (_ready) widget.layers?.receive(message!);
           case 'pick':
             final id = bridge.pick(
               raw,
@@ -149,6 +155,7 @@ class GlobeViewState extends State<GlobeView> with WidgetsBindingObserver {
     for (var start = 0; start == 0 || start < rows.length; start += 128) {
       _send('markers', {
         'first': start == 0,
+        'last': start + 128 >= rows.length,
         'revision': _revision,
         'rows': [
           for (final m in rows.skip(start).take(128))
@@ -158,6 +165,7 @@ class GlobeViewState extends State<GlobeView> with WidgetsBindingObserver {
     }
   }
 
+  void alps() => _send('alps');
   void home() => _send('home');
 
   void focus(Marker marker) => _send('focus', {
@@ -167,6 +175,7 @@ class GlobeViewState extends State<GlobeView> with WidgetsBindingObserver {
   });
 
   void _disconnect() {
+    widget.layers?.connect(null);
     _timeout?.cancel();
     _channel?.setMethodCallHandler(null);
     _channel = null;

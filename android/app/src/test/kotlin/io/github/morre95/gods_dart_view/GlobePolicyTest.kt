@@ -22,4 +22,17 @@ class GlobePolicyTest {
         assertFalse(GlobePolicy.message("https://example.org", true, "{}"))
         assertFalse(GlobePolicy.message(origin, true, "x".repeat(2049)))
     }
+
+    @Test fun allowOnlyApprovedTilePaths() {
+        val nasa = "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/"
+        val terrain = "https://terrain.reearth.land/cesium-mesh/ellipsoid/"
+        assertTrue(GlobePolicy.tile(nasa + "4/6/9.jpeg", "GET"))
+        assertTrue(GlobePolicy.tile(terrain + "layer.json", "GET"))
+        assertTrue(GlobePolicy.tile(terrain + "1/2/0.terrain", "GET"))
+        assertFalse(GlobePolicy.tile(terrain + "layer.json", "POST"))
+        assertFalse(GlobePolicy.tile(nasa + "9/1/1.jpeg", "GET"))
+        assertFalse(GlobePolicy.tile(terrain + "layer.json?x=y", "GET"))
+        assertFalse(GlobePolicy.tile(nasa + "script.js", "GET"))
+        assertFalse(GlobePolicy.tile("https://example.com/0/0/0.jpeg", "GET"))
+    }
 }

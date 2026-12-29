@@ -37,10 +37,13 @@ internal class GlobeView(context: Context, id: Int, messenger: BinaryMessenger) 
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
 
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val url = request.url
                 if (GlobePolicy.asset(url.toString(), request.method)) {
                     assets.shouldInterceptRequest(url)?.let { return it }
+                }
+                if (!request.isForMainFrame && GlobePolicy.tile(url.toString(), request.method)) {
+                    return null
                 }
                 // A missing file must never fall through to the network.
                 return WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), null)

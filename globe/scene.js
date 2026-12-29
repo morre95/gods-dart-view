@@ -1,9 +1,10 @@
+import { createMaps, lookAt } from './maps.js';
 import { measureRoute } from './metrics.js';
 import * as C from '@cesium/engine';
 import { nearest } from './picking.mjs';
 import { EllipsoidalOccluder, Color, Cartesian3, Math as GeoMath } from '@cesium/core';
 
-// All imagery, scripts and workers are packaged assets. Only Dart reads USGS.
+// Scripts and the base layer are local. Optional map data is enabled by Flutter.
 const session = Number(location.hash.slice(1));
 const host = window.GlobeHost;
 const send = (kind, fields = {}) =>
@@ -35,7 +36,7 @@ function start() {
   scene.globe.showGroundAtmosphere = false;
   scene.postProcessStages.fxaa.enabled = true;
   const control = scene.screenSpaceCameraController;
-  control.minimumZoomDistance = 150000;
+  control.minimumZoomDistance = 300;
   control.maximumZoomDistance = 45000000;
   control.enableTilt = true;
   control.enableLook = false;
@@ -44,6 +45,7 @@ function start() {
   scene.renderError.addEventListener(() => send('error'));
   scene.canvas.addEventListener('webglcontextlost', () => send('error'));
   const points = scene.primitives.add(new C.PointPrimitiveCollection());
+  const maps = createMaps(scene, points, send);
   const home = () => {
     const aspect = Math.max(1, scene.canvas.clientWidth / scene.canvas.clientHeight);
     const scale = Math.max(1, scene.canvas.clientHeight / scene.canvas.clientWidth);
@@ -94,6 +96,11 @@ function start() {
           outlineWidth: selected ? 3 : 1.5,
         });
       }
+      if (msg.last) maps.updateHeights();
+    } else if (msg.kind === 'layer') {
+      maps.change(msg);
+    } else if (msg.kind === 'alps') {
+      lookAt(camera, 7.6586, 45.9763, 3100, -0.45, 53500);
     } else if (msg.kind === 'measure') {
       measureRoute(scene, points, () => setPose(home()), data => send('metrics', data));
     } else if (msg.kind === 'restore') {
