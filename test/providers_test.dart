@@ -6,33 +6,9 @@ import 'package:gods_dart_view/globe/view.dart';
 import 'package:gods_dart_view/main.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'app_driver.dart';
 import 'feed_fixture.dart';
 import 'replay_fixture.dart';
-
-class _Request implements ReplayRequest {
-  _Request(this.reply);
-  final Future<ReplaySnapshot> Function() reply;
-  bool cancelled = false;
-  @override
-  Future<ReplaySnapshot> run() => reply();
-  @override
-  void cancel() => cancelled = true;
-}
-
-Future<void> tap(WidgetTester tester, Finder target) async {
-  await tester.ensureVisible(target);
-  await tester.pump();
-  await tester.tap(target);
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 500));
-}
-
-Future<void> enter(WidgetTester tester, int index, String value) async {
-  final field = find.byType(TextField).at(index);
-  await tester.ensureVisible(field);
-  await tester.enterText(field, value);
-  await tester.pump();
-}
 
 void main() {
   const host = 'https://one.example';
@@ -52,7 +28,7 @@ void main() {
           quakes++;
           return fixture(generated: DateTime.now());
         },
-        replayRequest: (destination, code) => _Request(() async {
+        replayRequest: (destination, code) => FakeRequest(() async {
           calls.add((destination.origin.toString(), code));
           return snapshot;
         }),
@@ -138,9 +114,9 @@ void main() {
           quakes++;
           return fixture(generated: DateTime.now());
         },
-        replayRequest: (destination, code) => _Request(() async {
+        replayRequest: (destination, code) => FakeRequest(() async {
           calls.add((destination.origin.toString(), code));
-          if (code == first) throw const ReplayRefused(429, retrySeconds: 60);
+          if (code == first) throw const ServiceRefused(429, retrySeconds: 60);
           return snapshot;
         }),
       ),
@@ -176,7 +152,7 @@ void main() {
             quakes++;
             return fixture(generated: DateTime.now());
           },
-          replayRequest: (destination, code) => _Request(() async {
+          replayRequest: (destination, code) => FakeRequest(() async {
             calls.add((destination.origin.toString(), code));
             if (calls.length == 2) return old.future;
             if (calls.length == 4) throw TimeoutException('shared outage');
@@ -227,13 +203,13 @@ void main() {
     tester,
   ) async {
     final pending = Completer<ReplaySnapshot>();
-    late _Request request;
+    late FakeRequest<ReplaySnapshot> request;
     var calls = 0;
     await tester.pumpWidget(
       MainApp(
         sample: true,
-        replayRequest: (_, _) => request = _Request(() async {
-          if (calls++ == 0) throw const ReplayRefused(401);
+        replayRequest: (_, _) => request = FakeRequest(() async {
+          if (calls++ == 0) throw const ServiceRefused(401);
           return pending.future;
         }),
       ),
@@ -272,8 +248,8 @@ void main() {
     await tester.pumpWidget(
       MainApp(
         sample: true,
-        replayRequest: (_, _) => _Request(() async {
-          if (calls++ > 0) throw const ReplayRefused(401);
+        replayRequest: (_, _) => FakeRequest(() async {
+          if (calls++ > 0) throw const ServiceRefused(401);
           return snapshot;
         }),
       ),

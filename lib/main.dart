@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'data/cache.dart';
 import 'data/gateway.dart';
+import 'data/live_flights.dart';
 import 'data/provider_settings.dart';
 import 'data/refresh.dart';
 import 'globe/view.dart';
@@ -12,8 +13,13 @@ import 'globe/layers.dart';
 import 'ui/map_style.dart';
 import 'ui/providers.dart';
 import 'ui/replay_session.dart';
+import 'layers/flights.dart';
 import 'layers/quakes.dart';
+import 'ui/event_list.dart';
 import 'ui/events.dart';
+import 'ui/flight_card.dart';
+import 'ui/flight_list.dart';
+import 'ui/layer_controls.dart';
 import 'ui/sources.dart';
 import 'ui/track_card.dart';
 import 'tracks/replay.dart';
@@ -39,6 +45,7 @@ class MainApp extends StatelessWidget {
     this.sample = false,
     this.load = fetchDay,
     this.replayRequest = ReplayRequest.new,
+    this.flightsRequest = FlightsRequest.new,
     this.loadReplay =
         kDebugMode && const bool.fromEnvironment('GDV_LOCAL_REPLAY')
         ? fetchLocalReplay
@@ -49,7 +56,8 @@ class MainApp extends StatelessWidget {
   });
   final bool sample;
   final Future<String> Function() load;
-  final RequestFactory replayRequest;
+  final RequestFactory<ReplaySnapshot> replayRequest;
+  final RequestFactory<FlightReport> flightsRequest;
   final Future<ReplaySnapshot> Function(String)? loadReplay;
   final Cache? cache;
   final ViewState? saved;
@@ -88,6 +96,7 @@ class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
   final globe = GlobalKey<GlobeViewState>();
   late final Feed feed;
   late final ProviderSettings providers;
+  late final LiveFlights live;
   String? selected;
   List<double>? pose;
   bool showing = false;
@@ -104,7 +113,11 @@ class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     final config = widget.settings;
-    providers = ProviderSettings(request: config.replayRequest);
+    providers = ProviderSettings(
+      request: config.replayRequest,
+      flights: config.flightsRequest,
+    );
+    live = LiveFlights(load: providers.loadFlights)..addListener(_changed);
     selected = config.saved?.selected;
     pose = config.saved?.pose;
     feed = Feed(
@@ -128,12 +141,16 @@ class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) feed.setForeground(true);
+    if (state == AppLifecycleState.resumed) {
+      feed.setForeground(true);
+      live.setForeground(true);
+    }
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       if (_loadingReplay) setState(_cancelReplayRequest);
       if (replay.playing) replay.togglePlay();
       feed.setForeground(false);
+      live.setForeground(false);
     }
   }
 
@@ -144,6 +161,7 @@ class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
     providers.disconnect();
     replay.dispose();
     layers.dispose();
+    live.dispose();
     feed.dispose();
     super.dispose();
   }
@@ -160,7 +178,7 @@ class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
         builder: (context) => SafeArea(
           top: false,
           child: ListenableBuilder(
-            listenable: feed,
+            listenable: Listenable.merge([feed, live]),
             builder: (context, _) => builder(context),
           ),
         ),
@@ -199,18 +217,18 @@ class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
         _loadingReplay = false;
         _needsSession =
             service != null &&
-            error is ReplayRefused &&
+            error is ServiceRefused &&
             (error.status == 401 || error.status == 403);
         final action = _needsSession ? 'Settings' : 'Retry';
         _replayError = switch (error) {
-          ReplayRefused(status: 401) => 'Session expired or invalid · $action',
-          ReplayRefused(status: 403) => 'Replay access denied · $action',
+          ServiceRefused(status: 401) => 'Session expired or invalid · $action',
+          ServiceRefused(status: 403) => 'Replay access denied · $action',
           _ =>
             service == null
                 ? 'Local replay unavailable · Retry'
                 : 'Service unavailable · Retry',
         };
-        if (error case ReplayRefused(
+        if (error case ServiceRefused(
           status: 429,
           retrySeconds: final seconds?,
         )) {
@@ -240,6 +258,38 @@ class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> browseAircraft() async {
+    final id = await sheet<String>(
+      (_) => FlightList(live.aircraft, live.status),
+    );
+    if (mounted && id != null) pickAircraft(id);
+  }
+
+  Future<void> pickAircraft(String id) async {
+    if (showing || live.find(id) == null) return;
+    live.select(id);
+    final follow = await sheet<bool>(
+      // The age keeps counting between reports.
+      (_) => StreamBuilder(
+        stream: Stream<void>.periodic(const Duration(seconds: 1)),
+        builder: (_, _) => switch ((live.find(id), live.report)) {
+          (final aircraft?, final report?) => FlightDetails(
+            aircraft,
+            report,
+            now: DateTime.now(),
+            following: live.following == id,
+          ),
+          _ => const _Missing('This aircraft is no longer in the report.'),
+        },
+      ),
+    );
+    if (!mounted || follow == null) return;
+    if (follow && layers.enabled(MapLayer.city)) {
+      layers.set(MapLayer.city, false);
+    }
+    live.follow(follow ? id : null);
+  }
+
   Future<void> settings() async {
     if (showing) return;
     showing = true;
@@ -260,6 +310,7 @@ class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
         _needsSession = false;
         if (replay.snapshot != null) replay.hide();
         setState(_cancelReplayRequest);
+        live.setConnected(providers.active != null);
       }
       if (sample != null) {
         _selectFeed(sample);
@@ -300,10 +351,7 @@ class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
     final focus = await sheet<bool>((context) {
       final event = findEvent(id);
       if (event == null) {
-        return const Padding(
-          padding: EdgeInsets.all(24),
-          child: Text('This event is no longer in the daily feed.'),
-        );
+        return const _Missing('This event is no longer in the daily feed.');
       }
       return EventDetails(event, feed.status, fetched: feed.day?.fetched);
     });
@@ -366,6 +414,8 @@ class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
                 layers: layers,
                 replay: replay,
                 onFlightPick: _flightDetails,
+                flights: live,
+                onAircraftPick: pickAircraft,
                 markers: feed.visible ? markers : const [],
                 selected: selected,
                 onPick: pick,
@@ -428,64 +478,61 @@ class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
                 ),
         ),
         const Divider(height: 14, color: Color(0xFF2D4257)),
-        Row(
-          children: [
-            const Icon(Icons.monitor_heart_outlined, color: amber, size: 28),
-            const SizedBox(width: 12),
-            const Expanded(
-              child: Text(
-                'Earthquakes',
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 19),
+        if (providers.active != null) ...[
+          LayerControls(
+            icon: const Icon(Icons.flight, color: mint, size: 28),
+            title: 'Live aircraft',
+            visible: live.visible,
+            onVisible: live.setVisible,
+            status: live.status,
+            stale: live.stale,
+            onRefresh: live.loading ? null : live.refresh,
+            onBrowse: live.aircraft.isEmpty ? null : browseAircraft,
+            footer: switch (live.find(live.following)) {
+              null => null,
+              final aircraft => TextButton.icon(
+                onPressed: () => live.follow(null),
+                icon: const Icon(Icons.gps_fixed),
+                label: Text('Following ${flightName(aircraft)} · Release'),
               ),
-            ),
-            Semantics(
-              label: 'Show earthquakes',
-              child: Switch(
-                value: feed.visible,
-                onChanged: (value) {
-                  feed.setVisible(value);
-                  _save();
-                },
-              ),
-            ),
-          ],
-        ),
-        if (feed.visible) ...[
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    feed.status,
-                    style: TextStyle(
-                      height: 1.45,
-                      color: feed.stale ? amber : secondary,
-                    ),
-                  ),
-                ),
-              ),
-              if (!feed.sample)
-                IconButton(
-                  tooltip: 'Refresh earthquakes',
-                  onPressed: feed.loading ? null : feed.refresh,
-                  icon: const Icon(Icons.refresh_rounded),
-                ),
-              IconButton.filledTonal(
-                tooltip: 'Browse earthquakes',
-                onPressed: feed.events.isEmpty ? null : browse,
-                icon: const Icon(Icons.format_list_bulleted_rounded),
-              ),
-            ],
+            },
           ),
-          if (!feed.sample && feed.day == null && !feed.loading)
-            TextButton(
-              onPressed: sources,
-              child: const Text('Try sample data'),
-            ),
+          const Divider(height: 14, color: Color(0xFF2D4257)),
         ],
+        LayerControls(
+          icon: const Icon(
+            Icons.monitor_heart_outlined,
+            color: amber,
+            size: 28,
+          ),
+          title: 'Earthquakes',
+          visible: feed.visible,
+          onVisible: (value) {
+            feed.setVisible(value);
+            _save();
+          },
+          status: feed.status,
+          stale: feed.stale,
+          canRefresh: !feed.sample,
+          onRefresh: feed.loading ? null : feed.refresh,
+          onBrowse: feed.events.isEmpty ? null : browse,
+          footer: !feed.sample && feed.day == null && !feed.loading
+              ? TextButton(
+                  onPressed: sources,
+                  child: const Text('Try sample data'),
+                )
+              : null,
+        ),
       ],
     ),
   );
+}
+
+class _Missing extends StatelessWidget {
+  const _Missing(this.message);
+  final String message;
+
+  @override
+  Widget build(BuildContext context) =>
+      Padding(padding: const EdgeInsets.all(24), child: Text(message));
 }

@@ -64,11 +64,12 @@ class Sources extends StatelessWidget {
             'Natural Earth · Public domain map\nCesiumJS · Apache 2.0\n'
             'Satellite imagery · NASA EOSDIS GIBS Blue Marble\n'
             'Terrain · Re:Earth Terrain, Mapterhorn (CC BY 4.0), EGM2008 (NGA)\n'
-            'Helsinki 3D · © City of Helsinki 2017, CC BY 4.0. Local subset with a simplified tile index.',
+            'Helsinki 3D · © City of Helsinki 2017, CC BY 4.0. Local subset with a simplified tile index.\n'
+            'Live aircraft · adsb.lol, Open Database License 1.0. Only with a connected service.',
             style: TextStyle(color: secondary),
           ),
           const SelectableText(
-            'https://creativecommons.org/licenses/by/4.0/\nhttps://hri.fi/data/en_GB/dataset/helsingin-3d-kaupunkimalli\nhttps://mapterhorn.com/',
+            'https://creativecommons.org/licenses/by/4.0/\nhttps://hri.fi/data/en_GB/dataset/helsingin-3d-kaupunkimalli\nhttps://mapterhorn.com/\nhttps://www.adsb.lol/\nhttps://opendatacommons.org/licenses/odbl/1-0/',
           ),
           TextButton(
             onPressed: () => showLicensePage(

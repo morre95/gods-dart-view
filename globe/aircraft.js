@@ -19,7 +19,7 @@ export function createAircraft(scene, send) {
       planes.removeAll();
       revision = msg.revision;
       selectedID = undefined;
-      following = msg.following;
+      following = msg.following ?? null;
     }
     for (const [id, lon, lat, height, direction, stale, selected] of msg.rows) {
       const look = appearance(direction, stale, selected);

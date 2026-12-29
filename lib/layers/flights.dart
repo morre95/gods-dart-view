@@ -21,6 +21,13 @@ const _categories = {
   'B7': 'Space vehicle',
 };
 
+String ago(DateTime time, DateTime now) {
+  final age = now.difference(time);
+  return age.inMinutes > 0
+      ? '${age.inMinutes} min ago'
+      : '${age.isNegative ? 0 : age.inSeconds} s ago';
+}
+
 class Aircraft {
   const Aircraft._({
     required this.id,

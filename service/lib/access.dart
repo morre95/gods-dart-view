@@ -7,6 +7,7 @@ class Session {
     required this.expires,
     this.canReplay = true,
     this.canUseKeyedFixture = false,
+    this.canViewFlights = false,
     this.publicScope,
   });
 
@@ -14,6 +15,7 @@ class Session {
   final DateTime expires;
   final bool canReplay;
   final bool canUseKeyedFixture;
+  final bool canViewFlights;
   final String? publicScope;
 }
 

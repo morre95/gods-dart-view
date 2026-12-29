@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:gdv_service/access.dart';
+import 'package:gdv_service/aircraft.dart';
 import 'package:gdv_service/budget.dart';
 import 'package:gdv_service/config.dart';
 import 'package:gdv_service/provider.dart';
@@ -16,19 +17,25 @@ Future<void> main(List<String> args) async {
     return;
   }
   final budget = Budget(perUser: config.perUser, shared: config.readLimit);
-  final expires = DateTime.now().toUtc().add(const Duration(minutes: 15));
+  final expires = DateTime.now().toUtc().add(config.sessionLength);
   try {
     final server = await serve(
       port: config.port,
+      budget: budget,
       provider: ReplayProvider(budget: budget),
       keyedFixture: config.keyedFixtureEnabled
           ? ReplayProvider(budget: budget)
           : null,
+      flights: switch (config.flightArea) {
+        null => null,
+        final area => AircraftFeed(area),
+      },
       sessions: {
         config.session: Session(
           user: 'local',
           expires: expires,
           canUseKeyedFixture: true,
+          canViewFlights: true,
           publicScope: 'fixture',
         ),
         ?config.guestSession: Session(user: 'guest', expires: expires),
@@ -39,6 +46,9 @@ Future<void> main(List<String> args) async {
     );
     stdout.writeln(
       'Keyed demo: ${config.keyedFixtureEnabled ? "enabled" : "disabled"}',
+    );
+    stdout.writeln(
+      'Live flights: ${config.flightArea == null ? "disabled" : "adsb.lol"}',
     );
   } on SocketException {
     stderr.writeln('Cannot bind the configured loopback port.');

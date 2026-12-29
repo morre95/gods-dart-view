@@ -60,6 +60,8 @@ The launcher reads a file only with `--env-file PATH`. Use a UTF-8 file up to 4 
 | `GDV_PORT` | Loopback port from 1 to 65535. Defaults to 8787. |
 | `GDV_USER_LIMIT` | Maximum requests per user per minute, from 1 to 12. Defaults to 12. |
 | `GDV_READ_LIMIT` | Maximum provider reads per minute across both users and adapters, from 1 to 40. Defaults to 40. |
+| `GDV_SESSION_MINUTES` | Lifetime of both session codes, from 1 to 480. Defaults to 15. Use a longer value only on your own machine. |
+| `GDV_FLIGHT_AREA` | Optional area for [live flights](#live-flights) as `latitude,longitude,radius`, with a radius of 1 to 250 nautical miles. Leave blank to turn them off. |
 | `GDV_REPLAY_SESSION` | Required primary user's temporary code. Use a fresh 32-character lowercase hex value on each start. |
 | `GDV_GUEST_SESSION` | Optional second user's code for `fixture` only. Leave blank for one user. A malformed code or one matching the primary code or demo key stops startup. |
 | `GDV_KEYED_FIXTURE_KEY` | Optional, service-only demo value. Use a different random value of the same format. Never enter it on the phone. |
@@ -74,20 +76,30 @@ The demo adapter stays disabled if its key is missing, malformed or matches the 
 
 ## Session and quota rules
 
-This is a single-process development service. Keep the plain HTTP listener on loopback and use a trusted development machine and USB connection. Do not expose it publicly. The primary and optional guest sessions expire 15 minutes after launch. Stop with Ctrl+C to revoke both and restart with fresh codes. Keep session codes out of URLs, source files, build flags and logs. See the [two-user check](../docs/shared-service.md) for shared mode over HTTPS.
+This is a single-process development service. Keep the plain HTTP listener on loopback and use a trusted development machine and USB connection. Do not expose it publicly. The primary and optional guest sessions expire 15 minutes after launch unless `GDV_SESSION_MINUTES` changes it. Stop with Ctrl+C to revoke both and restart with fresh codes. Keep session codes out of URLs, source files, build flags and logs. See the [two-user check](../docs/shared-service.md) for shared mode over HTTPS.
 
 The service checks the session before reading the provider and again before returning the result. The default limits are 12 valid requests per user and 40 provider reads across users per minute. Both counters reset together one minute after the first accepted request. A failed provider read still consumes its slot. The first ten invalid session attempts in a separate one-minute window receive 401. Further invalid attempts receive 429 until that window ends. These in-memory limits reset on restart.
 
-Only concurrent requests with identical bounds, limits and a matching public permission group can share a provider read. Each caller still spends a user request. Private requests always read separately. The service forgets pending results on completion, failure or timeout. The loader receives typed bounds and service-assigned permissions. There is no outbound networking path in the fixture.
+Only concurrent requests with identical bounds, limits and a matching public permission group can share a provider read. Each caller still spends a user request. Private requests always read separately. The service forgets pending results on completion, failure or timeout. The loader receives typed bounds and service-assigned permissions. There is no outbound networking path in the fixture. Live flights have [their own pace](#live-flights).
 
 | HTTP status | Meaning |
 | --- | --- |
 | 401 | Missing, invalid, expired or revoked session |
-| 403 | Session lacks replay permission or a guest requested the keyed demo |
+| 403 | Session lacks replay permission, or a guest requested the keyed demo or live flights |
 | 429 | Quota reached. `Retry-After` gives the remaining seconds. |
 | 431 | Parsed header fields exceed 4 KiB |
 | 502 or 504 | Provider failure or two-second read timeout |
-| 503 | The requested demo adapter is disabled |
+| 503 | The requested demo adapter or live feed is disabled. With `Retry-After`, the live provider has no report yet. |
+
+## Live flights
+
+Set `GDV_FLIGHT_AREA`, for example `60.32,24.96,250` for the Helsinki region, and restart. The launcher then prints **Live flights: adsb.lol**. Read the [provider's terms and limits](../docs/feeds.md) first. This is the only setting that makes the service contact another host.
+
+Send a bodyless `GET /v1/flights` with the same headers as the replay and no query. The operator's area applies to everyone, so a phone cannot send a location. Only the primary session may use it. Each request counts against that user's limit. The service asks adsb.lol at most once every 15 seconds, only when a user asks, and shares the result. These reads do not use `GDV_READ_LIMIT`.
+
+A reply has `type: observed`, the provider's `timestamp`, the `area` and one entry in `rows` per aircraft. [Live feeds](../docs/feeds.md#what-each-value-means) defines the values. `truncated` and `omitted` disclose missing aircraft. `delayed` means the latest refresh failed and this is an earlier report.
+
+For device checks without live data, run `dart run test/flight_server.dart`. It serves invented aircraft on port 8787 for the synthetic code of 32 letters `a`, then exhausts a pretend quota after eight reads.
 
 ## Snapshot contract v1
 

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'access.dart';
+import 'aircraft.dart';
 import 'budget.dart';
 import 'provider.dart';
 
@@ -75,15 +76,47 @@ Map<String, Object> _snapshot(String source, Query query, List<Fix> flight) {
   };
 }
 
+class _Refused implements Exception {
+  const _Refused(this.status, this.message);
+  final int status;
+  final String message;
+}
+
 Future<HttpServer> serve({
   required Map<String, Session> sessions,
   int port = 8787,
   DateTime Function() now = DateTime.now,
+  Budget? budget,
   ReplayProvider? provider,
   ReplayProvider? keyedFixture,
+  AircraftFeed? flights,
 }) async {
-  final fixture = provider ?? ReplayProvider();
+  final users = budget ?? Budget();
+  final fixture = provider ?? ReplayProvider(budget: users);
   final invalid = Budget(perUser: 10);
+
+  Future<Map<String, Object?>> readReplay(Uri uri, Session session) async {
+    if (!session.canReplay) throw const _Refused(403, 'access denied');
+    final (:source, :query) = _parse(uri);
+    if (source == 'keyed-fixture' && !session.canUseKeyedFixture) {
+      throw const _Refused(403, 'access denied');
+    }
+    final adapter = source == 'fixture' ? fixture : keyedFixture;
+    if (adapter == null) throw const _Refused(503, 'provider disabled');
+    return _snapshot(source, query, await adapter.read(query, session, now()));
+  }
+
+  Future<Map<String, Object?>> readFlights(Uri uri, Session session) async {
+    if (!session.canViewFlights) throw const _Refused(403, 'access denied');
+    // The operator sets the area, so the phone has nothing to send.
+    if (uri.hasQuery) throw const FormatException();
+    if (flights == null) throw const _Refused(503, 'provider disabled');
+    // The feed limits its own provider reads.
+    users.charge(session.user, now(), newRead: false);
+    return flights.read();
+  }
+
+  final routes = {'/v1/aircraft': readReplay, '/v1/flights': readFlights};
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
   server.idleTimeout = const Duration(seconds: 5);
   server.serverHeader = null;
@@ -100,6 +133,7 @@ Future<HttpServer> serve({
     try {
       final headers = request.headers;
       final session = authenticate(headers, sessions, now());
+      final read = routes[request.uri.path];
       if (headerSize(headers) > 4096) {
         error(431, 'headers too large');
       } else if (headers[HttpHeaders.hostHeader]?.join(',') !=
@@ -108,7 +142,7 @@ Future<HttpServer> serve({
       } else if (request.method != 'GET') {
         response.headers.set(HttpHeaders.allowHeader, 'GET');
         error(405, 'method not allowed');
-      } else if (request.uri.path != '/v1/aircraft') {
+      } else if (read == null) {
         error(404, 'not found');
       } else if (request.contentLength > 0 ||
           request.headers.chunkedTransferEncoding ||
@@ -118,28 +152,23 @@ Future<HttpServer> serve({
         invalid.charge('unauthorized', now(), newRead: false);
         response.headers.set(HttpHeaders.wwwAuthenticateHeader, 'Bearer');
         error(401, 'session required');
-      } else if (!session.canReplay) {
-        error(403, 'access denied');
       } else {
-        final (:source, :query) = _parse(request.uri);
-        final adapter = source == 'fixture' ? fixture : keyedFixture;
-        if (source == 'keyed-fixture' && !session.canUseKeyedFixture) {
-          error(403, 'access denied');
-        } else if (adapter == null) {
-          error(503, 'provider disabled');
+        final result = await read(request.uri, session);
+        if (authenticate(headers, sessions, now()) != session) {
+          response.headers.set(HttpHeaders.wwwAuthenticateHeader, 'Bearer');
+          error(401, 'session required');
         } else {
-          final fixes = await adapter.read(query, session, now());
-          if (authenticate(headers, sessions, now()) != session) {
-            response.headers.set(HttpHeaders.wwwAuthenticateHeader, 'Bearer');
-            error(401, 'session required');
-          } else {
-            response.write(jsonEncode(_snapshot(source, query, fixes)));
-          }
+          response.write(jsonEncode(result));
         }
       }
+    } on _Refused catch (refusal) {
+      error(refusal.status, refusal.message);
     } on QuotaExceeded catch (limit) {
       response.headers.set(HttpHeaders.retryAfterHeader, limit.retrySeconds);
       error(429, 'rate limited');
+    } on FeedUnavailable catch (feed) {
+      response.headers.set(HttpHeaders.retryAfterHeader, feed.retrySeconds);
+      error(503, 'provider unavailable');
     } on TimeoutException {
       error(504, 'provider timed out');
     } on FormatException {

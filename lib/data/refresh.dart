@@ -1,10 +1,9 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 
 import '../layers/quakes.dart';
+import 'poll.dart';
 
-/// Only [refresh] can publish a network result. Each pause invalidates in-flight replies.
+/// Only [refresh] can publish a network result. Each pause discards late replies.
 class Feed extends ChangeNotifier {
   Feed({
     this.sample = false,
@@ -17,12 +16,17 @@ class Feed extends ChangeNotifier {
   final void Function(String, DateTime)? onAccepted;
   bool sample;
   bool visible = true;
-  bool loading = false;
+  bool get loading => _poll.loading;
   bool _foreground = true;
   bool _cached = false;
-  int _generation = 0;
   int _failures = 0;
-  Timer? _timer;
+  late final _poll = Poll<String>(
+    load: load,
+    accept: _accept,
+    fail: (_) => _failures++,
+    delay: () => nextDelay,
+    changed: notifyListeners,
+  );
   Day? _day;
   Day? get day => sample || expired ? null : _day;
   bool get _enabled => visible && _foreground && !sample;
@@ -65,32 +69,19 @@ class Feed extends ChangeNotifier {
     }
   }
 
-  Future<void> refresh() async {
-    if (!_enabled || loading) return;
-    _timer?.cancel();
-    final ticket = ++_generation;
-    loading = true;
-    notifyListeners();
-    try {
-      final raw = await load();
-      if (ticket != _generation) return;
-      final data = parseDay(raw, now());
-      if (_day != null && data.generated.isBefore(_day!.generated)) {
-        throw const FormatException('Older generation');
-      }
-      _day = data;
-      _cached = false;
-      _failures = 0;
-      if (!expired) onAccepted?.call(raw, data.fetched);
-    } on Exception {
-      if (ticket == _generation) _failures++;
-    } finally {
-      if (ticket == _generation) {
-        loading = false;
-        _timer = Timer(nextDelay, refresh);
-        notifyListeners();
-      }
+  void _accept(String raw) {
+    final data = parseDay(raw, now());
+    if (_day != null && data.generated.isBefore(_day!.generated)) {
+      throw const FormatException('Older generation');
     }
+    _day = data;
+    _cached = false;
+    _failures = 0;
+    if (!expired) onAccepted?.call(raw, data.fetched);
+  }
+
+  Future<void> refresh() async {
+    if (_enabled) await _poll.run();
   }
 
   void setVisible(bool value) {
@@ -112,7 +103,7 @@ class Feed extends ChangeNotifier {
   }
 
   void _reschedule() {
-    _cancel();
+    _poll.stop();
     if (_enabled) {
       refresh();
     } else {
@@ -120,15 +111,9 @@ class Feed extends ChangeNotifier {
     }
   }
 
-  void _cancel() {
-    _generation++;
-    loading = false;
-    _timer?.cancel();
-  }
-
   @override
   void dispose() {
-    _cancel();
+    _poll.stop();
     super.dispose();
   }
 }

@@ -96,7 +96,7 @@ function start() {
       if (msg.following) aircraft.release();
       replay.change(msg);
     } else if (msg.kind === 'aircraft') {
-      if (msg.following !== null) replay.release();
+      if (msg.following) replay.release();
       aircraft.change(msg);
     } else if (msg.kind === 'markers' && msg.revision >= revision) {
       if (msg.first) {

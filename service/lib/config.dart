@@ -2,12 +2,15 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'access.dart';
+import 'aircraft.dart';
 
 class ServiceConfig {
   ServiceConfig._({
     required this.port,
     required this.perUser,
     required this.readLimit,
+    required this.sessionLength,
+    required this.flightArea,
     required this.session,
     required this.guestSession,
     required this.keyedFixtureEnabled,
@@ -16,6 +19,10 @@ class ServiceConfig {
   final int port;
   final int perUser;
   final int readLimit;
+  final Duration sessionLength;
+
+  /// Live flights stay off without an area.
+  final Area? flightArea;
   final String session;
   final String? guestSession;
   final bool keyedFixtureEnabled;
@@ -59,9 +66,35 @@ class ServiceConfig {
       port: positive('GDV_PORT', 8787, 65535),
       perUser: positive('GDV_USER_LIMIT', 12, 12),
       readLimit: positive('GDV_READ_LIMIT', 40, 40),
+      sessionLength: Duration(
+        minutes: positive('GDV_SESSION_MINUTES', 15, 480),
+      ),
+      flightArea: _area(value('GDV_FLIGHT_AREA') ?? ''),
       session: session!,
       guestSession: guest.isEmpty ? null : guest,
       keyedFixtureEnabled: validToken(key) && key != session,
+    );
+  }
+
+  static Area? _area(String raw) {
+    if (raw.isEmpty) return null;
+    if (raw.split(',') case [final first, final second, final third]) {
+      final lat = double.tryParse(first);
+      final lon = double.tryParse(second);
+      final radius = int.tryParse(third, radix: 10);
+      if (lat != null &&
+          lon != null &&
+          radius != null &&
+          lat.abs() <= 90 &&
+          lon.abs() <= 180 &&
+          radius >= 1 &&
+          radius <= 250) {
+        return (lat: lat, lon: lon, radiusNm: radius);
+      }
+    }
+    throw const FormatException(
+      'GDV_FLIGHT_AREA must be latitude,longitude,radius with a radius from 1 '
+      'to 250 nautical miles.',
     );
   }
 
@@ -70,6 +103,8 @@ class ServiceConfig {
       'GDV_PORT',
       'GDV_USER_LIMIT',
       'GDV_READ_LIMIT',
+      'GDV_SESSION_MINUTES',
+      'GDV_FLIGHT_AREA',
       'GDV_REPLAY_SESSION',
       'GDV_GUEST_SESSION',
       'GDV_KEYED_FIXTURE_KEY',

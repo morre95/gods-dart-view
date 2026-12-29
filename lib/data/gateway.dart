@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kDebugMode;
 
+import '../layers/flights.dart';
+
 /// Only a full GDV 02 run fits the 40-second playback controls.
 class ReplaySnapshot {
   ReplaySnapshot._(this.revision, this.timestamp, this.rows)
@@ -48,8 +50,9 @@ class ReplaySnapshot {
   }
 }
 
-class ReplayRefused implements Exception {
-  const ReplayRefused(this.status, {this.retrySeconds});
+/// The service answered but declined, with a wait time if it gave one.
+class ServiceRefused implements Exception {
+  const ServiceRefused(this.status, {this.retrySeconds});
   final int status;
   final int? retrySeconds;
 }
@@ -119,11 +122,56 @@ Future<ReplaySnapshot> fetchLocalReplay(
   return ReplayRequest._(Uri.http('127.0.0.1:$port'), code).run();
 }
 
-/// One client per request, so cancellation closes only this connection.
-class ReplayRequest {
+abstract interface class ServiceRequest<T> {
+  Future<T> run();
+  void cancel();
+}
+
+class ReplayRequest implements ServiceRequest<ReplaySnapshot> {
   ReplayRequest(Destination destination, String code)
     : this._(destination.origin, code);
-  ReplayRequest._(this._origin, this._code);
+  ReplayRequest._(Uri origin, String code) : _call = _Call(origin, code);
+  final _Call _call;
+
+  @override
+  void cancel() => _call.cancel();
+
+  @override
+  Future<ReplaySnapshot> run() async => ReplaySnapshot.parse(
+    jsonDecode(
+      await _call.get(
+        '/v1/aircraft?provider=fixture&west=160&south=40&east=-160&north=60&limit=9',
+        maxBytes: 4096,
+        timeout: const Duration(seconds: 4),
+      ),
+    ),
+  );
+}
+
+/// The operator sets the area. The request carries only the session code.
+class FlightsRequest implements ServiceRequest<FlightReport> {
+  FlightsRequest(Destination destination, String code)
+    : _call = _Call(destination.origin, code);
+  final _Call _call;
+
+  @override
+  void cancel() => _call.cancel();
+
+  @override
+  Future<FlightReport> run() async => parseFlights(
+    await _call.get(
+      '/v1/flights',
+      maxBytes: 256 * 1024,
+      // The service itself may wait ten seconds for its provider.
+      timeout: const Duration(seconds: 12),
+    ),
+    DateTime.now(),
+  );
+}
+
+/// One client per request, so cancellation closes only this connection.
+class _Call {
+  _Call(this._origin, this._code);
   final Uri _origin;
   final String _code;
   HttpClient? _client;
@@ -133,24 +181,24 @@ class ReplayRequest {
     _client = null;
   }
 
-  Future<ReplaySnapshot> run() async {
+  Future<String> get(
+    String path, {
+    required int maxBytes,
+    required Duration timeout,
+  }) async {
     if (!validSessionCode(_code)) {
       throw const FormatException('Invalid session');
     }
     final client = _client = HttpClient()..findProxy = null;
     try {
-      return await _download(client).timeout(const Duration(seconds: 4));
+      return await _download(client, path, maxBytes).timeout(timeout);
     } finally {
       cancel();
     }
   }
 
-  Future<ReplaySnapshot> _download(HttpClient client) async {
-    final request = await client.getUrl(
-      _origin.resolve(
-        '/v1/aircraft?provider=fixture&west=160&south=40&east=-160&north=60&limit=9',
-      ),
-    );
+  Future<String> _download(HttpClient client, String path, int maxBytes) async {
+    final request = await client.getUrl(_origin.resolve(path));
     if (_client == null) {
       request.abort();
       throw const HttpException('Cancelled');
@@ -159,21 +207,23 @@ class ReplayRequest {
     request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $_code');
     final response = await request.close();
     final status = response.statusCode;
-    if (status == 401 || status == 403) throw ReplayRefused(status);
+    final retry = int.tryParse(
+      response.headers[HttpHeaders.retryAfterHeader]?.join(',') ?? '',
+    );
+    if (status == 401 || status == 403) throw ServiceRefused(status);
     if (status == 429) {
-      final retry = response.headers[HttpHeaders.retryAfterHeader]?.join(',');
-      final seconds = int.tryParse(retry ?? '') ?? 60;
-      throw ReplayRefused(429, retrySeconds: seconds.clamp(1, 60));
+      throw ServiceRefused(429, retrySeconds: (retry ?? 60).clamp(1, 60));
     }
-    if (response.statusCode != 200 ||
+    if (status == 503) throw ServiceRefused(503, retrySeconds: retry);
+    if (status != 200 ||
         response.headers.contentType?.mimeType != 'application/json') {
-      throw const HttpException('Replay unavailable');
+      throw const HttpException('Service unavailable');
     }
     final bytes = <int>[];
     await for (final chunk in response) {
-      if (bytes.length + chunk.length > 4096) throw const FormatException();
+      if (bytes.length + chunk.length > maxBytes) throw const FormatException();
       bytes.addAll(chunk);
     }
-    return ReplaySnapshot.parse(jsonDecode(utf8.decode(bytes)));
+    return utf8.decode(bytes);
   }
 }

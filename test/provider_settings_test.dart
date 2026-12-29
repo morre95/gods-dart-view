@@ -5,15 +5,17 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gods_dart_view/data/gateway.dart';
 import 'package:gods_dart_view/data/provider_settings.dart';
+import 'package:gods_dart_view/layers/flights.dart';
 
+import 'flight_fixture.dart';
 import 'replay_fixture.dart';
 
-class Pending implements ReplayRequest {
-  final answer = Completer<ReplaySnapshot>();
+class Pending<T> implements ServiceRequest<T> {
+  final answer = Completer<T>();
   bool cancelled = false;
 
   @override
-  Future<ReplaySnapshot> run() => answer.future;
+  Future<T> run() => answer.future;
 
   @override
   void cancel() => cancelled = true;
@@ -122,8 +124,8 @@ void main() {
         response.close();
       });
       for (final error in [
-        isA<ReplayRefused>(),
-        isA<ReplayRefused>(),
+        isA<ServiceRefused>(),
+        isA<ServiceRefused>(),
         isA<HttpException>(),
         isA<FormatException>(),
       ]) {
@@ -143,11 +145,11 @@ void main() {
     'switching binds the new session only after a successful test',
     () async {
       final requests = <(Uri, String)>[];
-      final pending = <Pending>[];
+      final pending = <Pending<ReplaySnapshot>>[];
       final settings = ProviderSettings(
         request: (dest, code) {
           requests.add((dest.origin, code));
-          final call = Pending();
+          final call = Pending<ReplaySnapshot>();
           pending.add(call);
           return call;
         },
@@ -203,10 +205,10 @@ void main() {
   );
 
   test('cancelled probes and their late failures cannot change the selected service', () async {
-    final calls = <Pending>[];
+    final calls = <Pending<ReplaySnapshot>>[];
     final settings = ProviderSettings(
       request: (_, _) {
-        final call = Pending();
+        final call = Pending<ReplaySnapshot>();
         calls.add(call);
         return call;
       },
@@ -216,7 +218,7 @@ void main() {
     expect(calls.first.cancelled, isTrue);
     calls.last.answer.complete(ReplaySnapshot.parse(replayFixture()));
     expect(await next, isTrue);
-    calls.first.answer.completeError(const ReplayRefused(401));
+    calls.first.answer.completeError(const ServiceRefused(401));
     expect(await old, isFalse);
     settings.enable();
     expect(settings.active, b);
@@ -225,5 +227,47 @@ void main() {
     calls.last.answer.complete(ReplaySnapshot.parse(replayFixture()));
     expect(await last, isFalse);
     expect(settings.enable, throwsStateError);
+  });
+
+  test('live flights use the active session and end with it', () async {
+    final requests = <(Uri, String)>[];
+    final calls = <Pending<FlightReport>>[];
+    final settings = ProviderSettings(
+      request: (_, _) =>
+          Pending()..answer.complete(ReplaySnapshot.parse(replayFixture())),
+      flights: (dest, code) {
+        requests.add((dest.origin, code));
+        final call = Pending<FlightReport>();
+        calls.add(call);
+        return call;
+      },
+    );
+    final report = parseFlights(flightReport(), observedAt);
+    expect(await settings.loadFlights(), isNull);
+    expect(requests, isEmpty);
+    await settings.testConnection(a, first);
+    settings.enable();
+    final current = settings.loadFlights();
+    // Playing the replay must not interrupt the live report.
+    await settings.load();
+    expect(calls.single.cancelled, isFalse);
+    calls.single.answer.complete(report);
+    expect(await current, report);
+    final late = settings.loadFlights();
+    await settings.testConnection(b, second);
+    settings.enable();
+    expect(calls.last.cancelled, isTrue);
+    calls.last.answer.complete(report);
+    expect(await late, isNull);
+    final last = settings.loadFlights();
+    settings.disconnect();
+    expect(calls.last.cancelled, isTrue);
+    calls.last.answer.completeError(const ServiceRefused(401));
+    expect(await last, isNull);
+    expect(requests, [
+      (a.origin, first),
+      (a.origin, first),
+      (b.origin, second),
+    ]);
   });
 }

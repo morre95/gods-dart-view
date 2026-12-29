@@ -89,16 +89,16 @@ class _ProvidersState extends State<Providers> with WidgetsBindingObserver {
       setState(() {
         _testing = false;
         _error = switch (error) {
-          ReplayRefused(status: 401) =>
+          ServiceRefused(status: 401) =>
             'Session expired or invalid. Check your code.',
-          ReplayRefused(status: 403) =>
+          ServiceRefused(status: 403) =>
             'This session cannot access the replay.',
           SessionConflict() => 'Enter a different code for this service.',
           FormatException() =>
             'Incompatible reply. This app needs a complete v1 replay.',
           _ => 'Connection failed. Check the address and service.',
         };
-        if (error case ReplayRefused(
+        if (error case ServiceRefused(
           status: 429,
           retrySeconds: final seconds?,
         )) {
@@ -231,6 +231,8 @@ class _ProvidersState extends State<Providers> with WidgetsBindingObserver {
       'GDV 02 · Simulated North Pacific flight, 40–60° N and 160° E to 160° W. '
       'Each test or play shares your IP address, session code and these bounds. '
       'The code stays in memory only.\n\n'
+      'Live aircraft · Off until you switch them on, and only if the operator offers them. '
+      'The app then asks for a report about every 15 seconds and sends only the session code.\n\n'
       '${mode == ServiceMode.selfHosted ? 'You run the service. The sample is free. Hosting costs may apply.' : 'The operator sets fees and quotas. Confirm their identity, privacy terms and charges before testing.'}',
       style: const TextStyle(color: secondary, height: 1.4),
     ),
