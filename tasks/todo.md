@@ -8,7 +8,7 @@ Check a task only when its acceptance, test, build and phone checks pass. A labe
 
 ## Current implementation
 
-**29 December 2026.** The [Android prototype](../docs/android.md) includes the offline globe, source controls, searchable USGS layer and recovery. The [test report and screenshots](../docs/device-results.md) record the emulator results and physical device checks still needed. Task 04 remains a hardware gate. The [maps and motion prototype](../docs/maps-and-motion.md) was exercised on the Android emulator. All physical device checks for 08–10 remain open.
+**29 December 2026.** The [Android prototype](../docs/android.md) includes the offline globe, source controls, searchable USGS layer and recovery. The [test report and screenshots](../docs/device-results.md) record the emulator results and physical device checks still needed. Task 04 remains a hardware gate. The [maps and motion prototype](../docs/maps-and-motion.md) was exercised on the Android emulator. The [local aircraft replay](../service/README.md) passed task 11 on the emulator and a Samsung phone. The separate phone checks for 08–10 remain open.
 
 ## Verification for every task
 
@@ -191,9 +191,9 @@ Build the shared playback path with a time-stamped recording. Smooth only betwee
 
 Create a separate service with a documented, versioned snapshot contract. Serve one fixed aircraft fixture for a bounded area and connect a Dart client.
 
-- [ ] **Acceptance** — A local test client receives a capped result with source, timestamp, revision and extent. Unknown providers and arbitrary URLs are rejected.
-- [ ] **Test** — Test request validation, bounds crossing the date line, empty results and row limits.
-- [ ] **Phone check** — Use a local development instance with fixture data only and verify the phone marks the result as replay.
+- [x] **Acceptance** — A loopback Dart client received a capped [v1 snapshot](../service/README.md#snapshot-contract-v1) with source, timestamp, revision and extent. Unknown providers and arbitrary URLs were rejected.
+- [x] **Test** — Five service tests covered request validation, date-line bounds, empty results and row limits. Flutter tests covered response validation, failed and late replies, replay restoration and source labels. The service executable and regular Android debug APK built successfully.
+- [x] **Phone check** — On 29 December 2026, the [local replay test](../integration_test/local_replay_test.dart) verified the simulated label, plotted GDV 02 positions and offline GDV 01 on a Samsung SM-S921B and Android 16 emulator. See the [device results](../service/README.md#verification-on-29-december-2026).
 
 **Depends on** 05, 10 · **Estimated scope** Medium
 
