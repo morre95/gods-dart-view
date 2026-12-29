@@ -36,7 +36,7 @@ void main() {
           loadReplay: (token) async {
             calls++;
             expect(token, 'a' * 32);
-            throw const ReplayRefused(429, retrySeconds: 30);
+            throw const ServiceRefused(429, retrySeconds: 30);
           },
         ),
       );

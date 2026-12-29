@@ -3,6 +3,20 @@ import 'package:material_ui/material_ui.dart';
 import '../layers/flights.dart';
 import 'events.dart';
 
+String flightName(Aircraft aircraft) =>
+    aircraft.callsign ??
+    (aircraft.anonymous ? 'Anonymous aircraft' : 'Unnamed aircraft');
+
+String flightAltitude(Aircraft aircraft) {
+  if (aircraft.grounded) return 'Altitude  On the ground';
+  final metres = '${aircraft.altitude?.round()} m';
+  return switch (aircraft.altitudeReference) {
+    null => 'Altitude  Unknown',
+    AltitudeReference.ellipsoid => 'GPS altitude  $metres',
+    AltitudeReference.barometric => 'Pressure altitude  $metres',
+  };
+}
+
 /// Closes with true to follow the aircraft and false to release it.
 class FlightDetails extends StatelessWidget {
   const FlightDetails(
@@ -17,23 +31,6 @@ class FlightDetails extends StatelessWidget {
   final FlightReport report;
   final DateTime now;
   final bool following;
-
-  String get _age {
-    final age = now.difference(aircraft.observed);
-    return age.inMinutes > 0
-        ? '${age.inMinutes} min ago'
-        : '${age.isNegative ? 0 : age.inSeconds} s ago';
-  }
-
-  String get _altitude {
-    if (aircraft.grounded) return 'Altitude  On the ground';
-    final metres = '${aircraft.altitude?.round()} m';
-    return switch (aircraft.altitudeReference) {
-      null => 'Altitude  Unknown',
-      AltitudeReference.ellipsoid => 'GPS altitude  $metres',
-      AltitudeReference.barometric => 'Pressure altitude  $metres',
-    };
-  }
 
   String get _motion {
     final speed = aircraft.speed;
@@ -57,7 +54,7 @@ class FlightDetails extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  '${stale ? 'Stale' : 'Observed'} · $_age',
+                  '${stale ? 'Stale' : 'Observed'} · ${ago(aircraft.observed, now)}',
                   style: TextStyle(color: stale ? amber : mint),
                 ),
               ),
@@ -70,10 +67,7 @@ class FlightDetails extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            aircraft.callsign ??
-                (aircraft.anonymous
-                    ? 'Anonymous aircraft'
-                    : 'Unnamed aircraft'),
+            flightName(aircraft),
             style: Theme.of(context).textTheme.headlineSmall,
           ),
           const SizedBox(height: 8),
@@ -83,7 +77,7 @@ class FlightDetails extends StatelessWidget {
           ),
           const Divider(height: 30),
           Text('Category  ${aircraft.category}'),
-          Text(_altitude),
+          Text(flightAltitude(aircraft)),
           Text(_motion),
           Text(
             'Latitude  ${aircraft.lat.toStringAsFixed(2)}°   '

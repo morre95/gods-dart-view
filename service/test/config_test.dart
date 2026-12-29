@@ -15,7 +15,19 @@ void main() {
     expect(config.readLimit, 40);
     expect(config.guestSession, isNull);
     expect(config.keyedFixtureEnabled, isFalse);
+    expect(config.sessionLength, const Duration(minutes: 15));
+    expect(config.flightArea, isNull);
     await expectLater(ServiceConfig.load([], {}), throwsFormatException);
+  });
+
+  test('reads the live flight area and a longer session', () async {
+    final config = await ServiceConfig.load([], {
+      ...env,
+      'GDV_FLIGHT_AREA': '60.32,-24.96,250',
+      'GDV_SESSION_MINUTES': '480',
+    });
+    expect(config.flightArea, (lat: 60.32, lon: -24.96, radiusNm: 250));
+    expect(config.sessionLength, const Duration(hours: 8));
   });
 
   test(
@@ -26,6 +38,8 @@ void main() {
         'GDV_PORT=8787',
         'GDV_USER_LIMIT=12',
         'GDV_READ_LIMIT=40',
+        'GDV_SESSION_MINUTES=15',
+        'GDV_FLIGHT_AREA=',
         'GDV_REPLAY_SESSION=',
         'GDV_GUEST_SESSION=',
         'GDV_KEYED_FIXTURE_KEY=',
@@ -36,6 +50,7 @@ void main() {
       ], env);
       expect(config.keyedFixtureEnabled, isFalse);
       expect(config.guestSession, isNull);
+      expect(config.flightArea, isNull);
     },
   );
 
@@ -90,6 +105,15 @@ void main() {
         'GDV_USER_LIMIT=-1',
         'GDV_READ_LIMIT=0',
         'GDV_READ_LIMIT=41',
+        'GDV_SESSION_MINUTES=0',
+        'GDV_SESSION_MINUTES=481',
+        'GDV_FLIGHT_AREA=60.32,24.96',
+        'GDV_FLIGHT_AREA=91,24.96,250',
+        'GDV_FLIGHT_AREA=60.32,181,250',
+        'GDV_FLIGHT_AREA=60.32,24.96,251',
+        'GDV_FLIGHT_AREA=60.32,24.96,0',
+        'GDV_FLIGHT_AREA=NaN,24.96,250',
+        'GDV_FLIGHT_AREA=https://a.example',
         'GDV_GUEST_SESSION=invalid',
         'GDV_GUEST_SESSION=$session',
         'GDV_GUEST_SESSION=$key\nGDV_KEYED_FIXTURE_KEY=$key',

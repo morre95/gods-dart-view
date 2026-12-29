@@ -8,7 +8,7 @@ Check a task only when its acceptance, test, build and phone checks pass. A labe
 
 ## Current implementation
 
-**29 December 2026.** The [Android prototype](../docs/android.md) includes the offline globe, source controls, searchable USGS layer and recovery. The [test report and screenshots](../docs/device-results.md) record the emulator results and physical device checks still needed. Task 04 remains a hardware gate. The [maps and motion prototype](../docs/maps-and-motion.md) was exercised on the Android emulator. The [local aircraft replay](../service/README.md) passed tasks 11 and 12 on the emulator and a Samsung phone. The separate phone checks for 08–10 remain open.
+**29 December 2026.** The [Android prototype](../docs/android.md) includes the offline globe, source controls, searchable USGS layer and recovery. The [test report and screenshots](../docs/device-results.md) record the emulator results and physical device checks still needed. Task 04 remains a hardware gate. The [maps and motion prototype](../docs/maps-and-motion.md) was exercised on the Android emulator. The [local aircraft replay](../service/README.md) passed tasks 11 and 12 on the emulator and a Samsung phone. [Live aircraft](../docs/feeds.md#verification-on-29-december-2026) from task 13 passed on both. The separate phone checks for 08–10 remain open.
 
 ## Verification for every task
 
@@ -263,9 +263,9 @@ Run a second instance with sample data, separate user sessions, per-user limits 
 
 Choose an approved area feed such as adsb.lol for a pilot. Normalize source ID, observation time, altitude reference, speed and heading to the shared track format.
 
-- [ ] **Acceptance** — A reported aircraft can be selected and followed. The sheet shows coverage and age. Unknown aircraft category stays unknown.
-- [ ] **Test** — Check unit conversions, stale positions, anonymous records and the provider’s retry rules.
-- [ ] **Phone check** — Compare a permitted live report to its displayed marker. Exhaust a test quota and check the last report becomes stale.
+- [x] **Acceptance** — [Live aircraft](../docs/providers.md#show-live-aircraft) can be selected on the globe or in a list and followed. The sheet shows coverage and age. Unknown aircraft category stays unknown.
+- [x] **Test** — The [feed](../service/test/aircraft_test.dart), [route](../service/test/flights_test.dart), [refresh](../test/live_flights_test.dart) and [widget](../test/live_aircraft_test.dart) tests cover unit conversions, stale positions, anonymous records and the provider’s retry rules.
+- [x] **Phone check** — On 29 December 2026 a Samsung SM-S921B showed live adsb.lol reports, and one followed aircraft matched the service’s report. A pretend quota left the last report visibly stale. See the [results](../docs/feeds.md#verification-on-29-december-2026).
 
 **Depends on** 10, 12 · **Estimated scope** Medium
 

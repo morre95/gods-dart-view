@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gods_dart_view/data/gateway.dart';
 
+import 'flight_fixture.dart';
 import 'replay_fixture.dart';
 
 void main() {
@@ -35,7 +36,7 @@ void main() {
         await expectLater(
           fetchLocalReplay(token, port: server.port),
           throwsA(
-            isA<ReplayRefused>()
+            isA<ServiceRefused>()
                 .having((e) => e.status, 'status', status)
                 .having(
                   (e) => e.retrySeconds,
@@ -158,4 +159,68 @@ void main() {
       }
     },
   );
+
+  group('live flights', () {
+    late HttpServer server;
+    late void Function(HttpRequest) answer;
+
+    setUp(() async {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) {
+        request.response.headers.contentType = ContentType.json;
+        answer(request);
+        request.response.close();
+      });
+    });
+
+    FlightsRequest request() => FlightsRequest(
+      Destination.tryParse(
+        ServiceMode.selfHosted,
+        'http://127.0.0.1:${server.port}',
+        allowLoopback: true,
+      )!,
+      token,
+    );
+
+    test('send only the session code', () async {
+      late HttpRequest seen;
+      answer = (request) {
+        seen = request;
+        request.response.write(
+          flightReport(
+            changes: {'timestamp': DateTime.now().millisecondsSinceEpoch},
+          ),
+        );
+      };
+      final report = await request().run();
+      expect(report.aircraft.single.callsign, 'TEST12');
+      expect('${seen.uri}', '/v1/flights');
+      expect(seen.headers.value('authorization'), 'Bearer $token');
+    });
+
+    test('distinguish a disabled feed from a wait', () async {
+      for (final (retry, seconds) in [(null, null), ('900', 900)]) {
+        answer = (request) {
+          request.response.statusCode = 503;
+          if (retry != null) {
+            request.response.headers.set('retry-after', retry);
+          }
+        };
+        await expectLater(
+          request().run(),
+          throwsA(
+            isA<ServiceRefused>()
+                .having((e) => e.status, 'status', 503)
+                .having((e) => e.retrySeconds, 'delay', seconds),
+          ),
+        );
+      }
+    });
+
+    test('reject an oversized report', () async {
+      answer = (request) => request.response.write(' ' * (256 * 1024 + 1));
+      await expectLater(request().run(), throwsFormatException);
+    });
+  });
 }

@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart' show PlatformViewHitTestBehavior;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/live_flights.dart';
 import '../tracks/replay.dart';
 import 'bridge.dart';
 import 'layers.dart';
@@ -22,6 +23,8 @@ class GlobeView extends StatefulWidget {
     this.layers,
     this.replay,
     this.onFlightPick,
+    this.flights,
+    this.onAircraftPick,
     this.initialPose,
     this.onCamera,
   });
@@ -30,6 +33,8 @@ class GlobeView extends StatefulWidget {
   final MapLayers? layers;
   final Replay? replay;
   final VoidCallback? onFlightPick;
+  final LiveFlights? flights;
+  final ValueChanged<String>? onAircraftPick;
   final String? selected;
   final List<double>? initialPose;
   final ValueChanged<List<double>>? onCamera;
@@ -111,12 +116,18 @@ class GlobeViewState extends State<GlobeView> with WidgetsBindingObserver {
             _updateMarkers();
             widget.layers?.connect((data) => _send('layer', data));
             widget.replay?.connect((data) => _send('flight', data));
+            widget.flights?.connect((data) => _send('aircraft', data));
           case 'flight':
             if (_ready) widget.replay?.receive(message!);
           case 'flightPick':
             if (_ready && widget.replay?.accepts(message!) == true) {
               widget.onFlightPick?.call();
             }
+          case 'aircraftPick':
+            final id = widget.flights?.pick(message!);
+            if (_ready && id != null) widget.onAircraftPick?.call(id);
+          case 'aircraftRelease':
+            if (_ready) widget.flights?.released(message!);
           case 'layer':
             if (_ready) widget.layers?.receive(message!);
           case 'pick':
@@ -189,6 +200,7 @@ class GlobeViewState extends State<GlobeView> with WidgetsBindingObserver {
   void _disconnect() {
     widget.layers?.connect(null);
     widget.replay?.connect(null);
+    widget.flights?.connect(null);
     _timeout?.cancel();
     _channel?.setMethodCallHandler(null);
     _channel = null;

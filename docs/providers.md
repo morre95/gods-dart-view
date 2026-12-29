@@ -7,9 +7,10 @@ Tap the gear in the globe toolbar to open **Settings → Data providers**. Start
 | Earthquakes | US Geological Survey, worldwide reports for the past day | Free. USGS sees your IP address and a request for the full daily feed. Searches stay on the phone. |
 | GDV 01 | Gods Dart View, bundled simulated Pacific crossing | Free. Playback sends nothing. |
 | GDV 02, self-hosted | You run the service. It serves a simulated North Pacific flight. | The fixture is free. Hosting and network charges may apply. |
+| Live aircraft | [adsb.lol](feeds.md) through your connected service. Reported aircraft in the area chosen by the operator. | Free within the provider's quota. The phone sends the service its session code only. The service sends adsb.lol its own IP address and the area. |
 | GDV 02, shared | The operator of the HTTPS host you supply. The same simulation is required. | Confirm identity, fees, limits, logging and retention with the operator before testing. The project offers no public instance. |
 
-Only GDV 02 accepts a service. USGS, the bundled flight and [optional map layers](android.md#where-the-data-goes) keep their own sources. This version has no live aircraft provider.
+GDV 02 and live aircraft use the connected service. USGS, the bundled flight and [optional map layers](android.md#where-the-data-goes) keep their own sources.
 
 The [shared service guide](shared-service.md) covers testing two users on loopback over HTTPS, the operator read cap and the checks required before offering live access. A quota refusal pauses the current test. Editing the session or destination lets you test a different connection. The server still enforces the original quota.
 
@@ -24,6 +25,16 @@ The [shared service guide](shared-service.md) covers testing two users on loopba
 Each test and each new playback uses one request. The operator sees your network address, a bearer session code and a fixed query for the fixture covering 40–60° N and 160° E to 160° W, limited to nine rows. The phone sends no search, camera position, GPS fix or earthquake data to the flight service. The app bypasses configured HTTP proxies and does not retry automatically. On expiry, get a fresh code. For a quota refusal, wait for the cooldown.
 
 Use **Disconnect** to cancel pending work, drop the local session and clear the simulated service flight from memory and the globe. **Hide flight** clears the playback but keeps the active connection. The app saves neither service addresses, session codes nor flight responses to disk. A process restart starts disconnected. Server-side revocation is separate. Stop your development launcher to revoke its code immediately.
+
+## Show live aircraft
+
+The operator must [turn on live flights](../service/README.md#live-flights). After you enable the service, a **Live aircraft** switch appears above **Earthquakes**. It starts off.
+
+1. Switch on **Live aircraft**. The app asks for a report about every 15 seconds while the layer is on and the app is open.
+2. Tap an aircraft, or open the list and search by callsign or category. The sheet shows the age of the position, altitude reference, speed, direction, category and coverage.
+3. Choose **Follow** to keep the camera on it. Aircraft jump to each new report. Drag the globe or tap **Release** to stop.
+
+White marks the selected aircraft. Grey marks a position older than one minute. A dot means the direction is unknown. If a refresh fails, the last report stays visible as **Stale** for up to ten minutes. If the session has expired, renew it in Settings.
 
 ## Try the task 12a sample over USB
 
