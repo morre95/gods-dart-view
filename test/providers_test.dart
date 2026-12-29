@@ -129,6 +129,100 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('a shared quota blocks only the tested session', (tester) async {
+    final calls = <(String, String)>[];
+    var quakes = 0;
+    await tester.pumpWidget(
+      MainApp(
+        load: () async {
+          quakes++;
+          return fixture(generated: DateTime.now());
+        },
+        replayRequest: (destination, code) => _Request(() async {
+          calls.add((destination.origin.toString(), code));
+          if (code == first) throw const ReplayRefused(429, retrySeconds: 60);
+          return snapshot;
+        }),
+      ),
+    );
+    await tap(tester, find.byTooltip('Settings'));
+    await tap(tester, find.text('Shared service'));
+    await enter(tester, 0, other);
+    await enter(tester, 1, first);
+    await tap(tester, find.text('Test connection'));
+    expect(find.text('Rate limited · Please wait'), findsOneWidget);
+    await tap(tester, find.text('Test connection'));
+    await enter(tester, 1, second);
+    expect(calls, [(other, first)]);
+    await tap(tester, find.text('Test connection'));
+    expect(find.text('Enable service'), findsOneWidget);
+    await tap(tester, find.text('Enable service'));
+    await tap(tester, find.text('Play service replay'));
+    await tap(tester, find.byTooltip('Refresh earthquakes'));
+    expect(quakes, 2);
+    expect(calls, [(other, first), (other, second), (other, second)]);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'a shared outage and a late self-hosted replay cannot reroute the layer',
+    (tester) async {
+      final old = Completer<ReplaySnapshot>();
+      final calls = <(String, String)>[];
+      var quakes = 0;
+      await tester.pumpWidget(
+        MainApp(
+          load: () async {
+            quakes++;
+            return fixture(generated: DateTime.now());
+          },
+          replayRequest: (destination, code) => _Request(() async {
+            calls.add((destination.origin.toString(), code));
+            if (calls.length == 2) return old.future;
+            if (calls.length == 4) throw TimeoutException('shared outage');
+            return snapshot;
+          }),
+        ),
+      );
+      final track = tester.widget<GlobeView>(find.byType(GlobeView)).replay!;
+      await tap(tester, find.byTooltip('Settings'));
+      await tap(tester, find.text('Self-hosted'));
+      await enter(tester, 0, host);
+      await enter(tester, 1, first);
+      await tap(tester, find.text('Test connection'));
+      await tap(tester, find.text('Enable service'));
+      await tap(tester, find.text('Play service replay'));
+      expect(find.text('Loading replay…'), findsOneWidget);
+      await tap(tester, find.byTooltip('Settings'));
+      await tap(tester, find.text('Change service'));
+      await tap(tester, find.text('Shared service'));
+      await enter(tester, 0, other);
+      await enter(tester, 1, second);
+      expect(calls, [(host, first), (host, first)]);
+      await tap(tester, find.text('Test connection'));
+      await tap(tester, find.text('Enable service'));
+      await tap(tester, find.text('Play service replay'));
+      await tap(tester, find.byTooltip('Refresh earthquakes'));
+      expect(quakes, 2);
+      expect(find.textContaining('1 event'), findsOneWidget);
+      expect(track.visible, isFalse);
+      expect(calls, [
+        (host, first),
+        (host, first),
+        (other, second),
+        (other, second),
+      ]);
+      await tap(tester, find.text('Service unavailable · Retry'));
+      expect(track.snapshot, snapshot);
+      old.complete(ReplaySnapshot.parse({...replayFixture(), 'revision': 2}));
+      await tester.pump();
+      expect(track.snapshot, snapshot);
+      expect(calls, hasLength(5));
+      expect(calls.last, (other, second));
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets('a failed or cancelled test cannot enable a connection', (
     tester,
   ) async {

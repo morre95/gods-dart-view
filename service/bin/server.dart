@@ -15,7 +15,8 @@ Future<void> main(List<String> args) async {
     exitCode = 64;
     return;
   }
-  final budget = Budget(perUser: config.perUser);
+  final budget = Budget(perUser: config.perUser, shared: config.readLimit);
+  final expires = DateTime.now().toUtc().add(const Duration(minutes: 15));
   try {
     final server = await serve(
       port: config.port,
@@ -26,9 +27,11 @@ Future<void> main(List<String> args) async {
       sessions: {
         config.session: Session(
           user: 'local',
-          expires: DateTime.now().toUtc().add(const Duration(minutes: 15)),
+          expires: expires,
+          canUseKeyedFixture: true,
           publicScope: 'fixture',
         ),
+        ?config.guestSession: Session(user: 'guest', expires: expires),
       },
     );
     stdout.writeln(

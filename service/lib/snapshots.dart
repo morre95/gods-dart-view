@@ -123,7 +123,9 @@ Future<HttpServer> serve({
       } else {
         final (:source, :query) = _parse(request.uri);
         final adapter = source == 'fixture' ? fixture : keyedFixture;
-        if (adapter == null) {
+        if (source == 'keyed-fixture' && !session.canUseKeyedFixture) {
+          error(403, 'access denied');
+        } else if (adapter == null) {
           error(503, 'provider disabled');
         } else {
           final fixes = await adapter.read(query, session, now());

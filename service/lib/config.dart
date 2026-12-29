@@ -4,16 +4,20 @@ import 'dart:io';
 import 'access.dart';
 
 class ServiceConfig {
-  ServiceConfig._(
-    this.port,
-    this.perUser,
-    this.session,
-    this.keyedFixtureEnabled,
-  );
+  ServiceConfig._({
+    required this.port,
+    required this.perUser,
+    required this.readLimit,
+    required this.session,
+    required this.guestSession,
+    required this.keyedFixtureEnabled,
+  });
 
   final int port;
   final int perUser;
+  final int readLimit;
   final String session;
+  final String? guestSession;
   final bool keyedFixtureEnabled;
 
   static Future<ServiceConfig> load(
@@ -44,11 +48,20 @@ class ServiceConfig {
       );
     }
     final key = value('GDV_KEYED_FIXTURE_KEY');
+    final guest = value('GDV_GUEST_SESSION') ?? '';
+    if (guest.isNotEmpty &&
+        (!validToken(guest) || guest == session || guest == key)) {
+      throw const FormatException(
+        'Use a distinct 32-character lowercase hex GDV_GUEST_SESSION.',
+      );
+    }
     return ServiceConfig._(
-      positive('GDV_PORT', 8787, 65535),
-      positive('GDV_USER_LIMIT', 12, 12),
-      session!,
-      validToken(key) && key != session,
+      port: positive('GDV_PORT', 8787, 65535),
+      perUser: positive('GDV_USER_LIMIT', 12, 12),
+      readLimit: positive('GDV_READ_LIMIT', 40, 40),
+      session: session!,
+      guestSession: guest.isEmpty ? null : guest,
+      keyedFixtureEnabled: validToken(key) && key != session,
     );
   }
 
@@ -56,7 +69,9 @@ class ServiceConfig {
     const names = {
       'GDV_PORT',
       'GDV_USER_LIMIT',
+      'GDV_READ_LIMIT',
       'GDV_REPLAY_SESSION',
+      'GDV_GUEST_SESSION',
       'GDV_KEYED_FIXTURE_KEY',
     };
     const invalid = FormatException('Invalid service configuration file.');

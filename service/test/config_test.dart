@@ -12,6 +12,8 @@ void main() {
     final config = await ServiceConfig.load([], env);
     expect(config.port, 8787);
     expect(config.perUser, 12);
+    expect(config.readLimit, 40);
+    expect(config.guestSession, isNull);
     expect(config.keyedFixtureEnabled, isFalse);
     await expectLater(ServiceConfig.load([], {}), throwsFormatException);
   });
@@ -23,7 +25,9 @@ void main() {
       expect(lines.where((line) => line.isNotEmpty && !line.startsWith('#')), [
         'GDV_PORT=8787',
         'GDV_USER_LIMIT=12',
+        'GDV_READ_LIMIT=40',
         'GDV_REPLAY_SESSION=',
+        'GDV_GUEST_SESSION=',
         'GDV_KEYED_FIXTURE_KEY=',
       ]);
       final config = await ServiceConfig.load([
@@ -31,6 +35,7 @@ void main() {
         '.env.example',
       ], env);
       expect(config.keyedFixtureEnabled, isFalse);
+      expect(config.guestSession, isNull);
     },
   );
 
@@ -40,21 +45,27 @@ void main() {
       final dir = await Directory.systemTemp.createTemp('gdv-config-');
       addTearDown(() => dir.delete(recursive: true));
       final file = File('${dir.path}/.env');
+      final guest = 'c' * 32;
       await file.writeAsString(
         '# local\r\nGDV_PORT=8788\r\nGDV_USER_LIMIT=1\r\n'
+        'GDV_GUEST_SESSION=$guest\r\nGDV_READ_LIMIT=3\r\n'
         'GDV_REPLAY_SESSION=$session\r\nGDV_KEYED_FIXTURE_KEY=$key\r\n',
       );
       final args = ['--env-file', file.path];
       final config = await ServiceConfig.load(args, {});
       expect(config.port, 8788);
       expect(config.perUser, 1);
+      expect(config.readLimit, 3);
+      expect(config.guestSession, guest);
       expect(config.keyedFixtureEnabled, isTrue);
       expect(config.toString(), isNot(contains(key)));
       final removed = await ServiceConfig.load(args, {
         'GDV_KEYED_FIXTURE_KEY': '',
+        'GDV_GUEST_SESSION': '',
         'GDV_PORT': '8790',
       });
       expect(removed.keyedFixtureEnabled, isFalse);
+      expect(removed.guestSession, isNull);
       expect(removed.port, 8790);
       await expectLater(
         ServiceConfig.load(args, {'GDV_REPLAY_SESSION': ''}),
@@ -77,6 +88,11 @@ void main() {
         'GDV_PORT=\$(echo 8787)',
         'GDV_USER_LIMIT=13',
         'GDV_USER_LIMIT=-1',
+        'GDV_READ_LIMIT=0',
+        'GDV_READ_LIMIT=41',
+        'GDV_GUEST_SESSION=invalid',
+        'GDV_GUEST_SESSION=$session',
+        'GDV_GUEST_SESSION=$key\nGDV_KEYED_FIXTURE_KEY=$key',
         'export GDV_PORT=8788',
         '#${'x' * 4096}',
       ]) {
@@ -87,7 +103,7 @@ void main() {
             isA<FormatException>().having(
               (e) => e.toString(),
               'message',
-              isNot(contains(session)),
+              allOf(isNot(contains(session)), isNot(contains(key))),
             ),
           ),
         );
