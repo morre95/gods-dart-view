@@ -1,14 +1,41 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'data/cache.dart';
+import 'data/refresh.dart';
 import 'globe/view.dart';
 import 'layers/quakes.dart';
 import 'ui/events.dart';
+import 'ui/sources.dart';
 
-void main() => runApp(const MainApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final cache = await Cache.open();
+  final saved = await cache?.readState();
+  final day = await cache?.readDay(DateTime.now());
+  runApp(
+    MainApp(
+      cache: cache,
+      saved: saved,
+      restored: day,
+      sample: saved?.sample ?? false,
+    ),
+  );
+}
 
 class MainApp extends StatelessWidget {
-  const MainApp({super.key, this.sample = true});
+  const MainApp({
+    super.key,
+    this.sample = false,
+    this.load = fetchDay,
+    this.cache,
+    this.saved,
+    this.restored,
+  });
   final bool sample;
+  final Future<String> Function() load;
+  final Cache? cache;
+  final ViewState? saved;
+  final Day? restored;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -21,127 +48,159 @@ class MainApp extends StatelessWidget {
       ).copyWith(primary: mint, surface: panel),
       scaffoldBackgroundColor: const Color(0xFF060F19),
       appBarTheme: const AppBarTheme(backgroundColor: Color(0xFF060F19)),
+      bottomSheetTheme: const BottomSheetThemeData(modalBackgroundColor: panel),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(minimumSize: const Size(48, 50)),
       ),
     ),
-    home: Explorer(sample: sample),
+    home: Explorer(this),
   );
 }
 
 class Explorer extends StatefulWidget {
-  const Explorer({super.key, required this.sample});
-  final bool sample;
+  const Explorer(this.settings, {super.key});
+  final MainApp settings;
   @override
   State<Explorer> createState() => _ExplorerState();
 }
 
-class _ExplorerState extends State<Explorer> {
+class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
   final globe = GlobalKey<GlobeViewState>();
+  late final Feed feed;
   String? selected;
+  List<double>? pose;
   bool showing = false;
-  bool visible = true;
-  List<Quake> get events => widget.sample ? samples : [];
-  String get status => 'Sample · ${events.length} events';
+  List<Quake>? previous;
+  List<Marker> markers = const [];
 
-  Future<T?> sheet<T>(Widget child) => showModalBottomSheet<T>(
-    context: context,
-    useSafeArea: true,
-    showDragHandle: true,
-    isScrollControlled: true,
-    builder: (context) => SafeArea(top: false, child: child),
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final config = widget.settings;
+    selected = config.saved?.selected;
+    pose = config.saved?.pose;
+    feed = Feed(
+      sample: config.sample,
+      load: config.load,
+      onAccepted: config.cache?.saveDay,
+    );
+    if (config.restored case final day?) feed.restore(day);
+    feed.setVisible(config.saved?.visible ?? true);
+    feed.refresh();
+    feed.addListener(_changed);
+  }
+
+  void _changed() => setState(() {});
+  void _save() => widget.settings.cache?.saveState(
+    visible: feed.visible,
+    sample: feed.sample,
+    selected: selected,
+    pose: pose,
   );
 
-  Future<void> browse() async {
-    if (showing) return;
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) feed.setForeground(true);
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      feed.setForeground(false);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    feed.dispose();
+    super.dispose();
+  }
+
+  Future<T?> sheet<T>(WidgetBuilder builder) async {
+    if (showing) return null;
     showing = true;
-    final id = await sheet<String>(EventList(events, status));
-    showing = false;
+    try {
+      return await showModalBottomSheet<T>(
+        context: context,
+        useSafeArea: true,
+        showDragHandle: true,
+        isScrollControlled: true,
+        builder: (context) => SafeArea(
+          top: false,
+          child: ListenableBuilder(
+            listenable: feed,
+            builder: (context, _) => builder(context),
+          ),
+        ),
+      );
+    } finally {
+      showing = false;
+    }
+  }
+
+  Future<void> sources() async {
+    final sample = await sheet<bool>((_) => Sources(feed));
+    if (!mounted || sample == null) return;
+    selected = null;
+    feed.setSample(sample);
+    _save();
+  }
+
+  Future<void> browse() async {
+    final id = await sheet<String>((_) => EventList(feed.events, feed.status));
     if (mounted && id != null) pick(id);
   }
 
+  Quake? findEvent(String id) =>
+      feed.events.where((e) => e.point.id == id).firstOrNull;
   Future<void> pick(String id) async {
-    if (showing || !visible) return;
-    final event = events.where((e) => e.point.id == id).firstOrNull;
-    if (event == null) return;
-    showing = true;
+    if (showing || !feed.visible || findEvent(id) == null) return;
     setState(() => selected = id);
-    final focus = await sheet<bool>(EventDetails(event, status));
-    showing = false;
-    if (mounted && focus == true) globe.currentState?.focus(event.point);
+    _save();
+    final focus = await sheet<bool>((context) {
+      final event = findEvent(id);
+      if (event == null) {
+        return const Padding(
+          padding: EdgeInsets.all(24),
+          child: Text('This event is no longer in the daily feed.'),
+        );
+      }
+      return EventDetails(event, feed.status, fetched: feed.day?.fetched);
+    });
+    final event = findEvent(id);
+    if (mounted && focus == true && event != null) {
+      globe.currentState?.focus(event.point);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).aspectRatio > 1.25;
-    final controls = Container(
-      decoration: BoxDecoration(
-        color: panel,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: const Color(0xFF23374A)),
-      ),
-      padding: const EdgeInsets.all(16),
-      margin: const EdgeInsets.all(14),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.monitor_heart_outlined, color: amber, size: 28),
-              const SizedBox(width: 12),
-              const Expanded(
-                child: Text(
-                  'Earthquakes',
-                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 19),
-                ),
-              ),
-              Semantics(
-                label: 'Show earthquakes',
-                child: Switch(
-                  value: visible,
-                  onChanged: (value) => setState(() => visible = value),
-                ),
-              ),
-            ],
-          ),
-          if (visible) ...[
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      status,
-                      style: const TextStyle(color: secondary),
-                    ),
-                  ),
-                ),
-                IconButton.filledTonal(
-                  tooltip: 'Browse earthquakes',
-                  onPressed: browse,
-                  icon: const Icon(Icons.format_list_bulleted_rounded),
-                ),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
+    final size = MediaQuery.sizeOf(context);
+    final wide = size.aspectRatio > 1.25 && size.width > 580;
+    if (!identical(previous, feed.events)) {
+      previous = feed.events;
+      markers = feed.events.map((e) => e.point).toList(growable: false);
+    }
     return Scaffold(
       appBar: AppBar(
         leading: const Icon(Icons.public_rounded, color: mint, size: 30),
         titleSpacing: 0,
         centerTitle: false,
-        title: const Text(
-          'Gods Dart View',
-          style: TextStyle(fontWeight: FontWeight.w600, letterSpacing: -0.6),
+        title: const FittedBox(
+          child: Text(
+            'Gods Dart View',
+            style: TextStyle(fontWeight: FontWeight.w600, letterSpacing: -0.6),
+          ),
         ),
         actions: [
           IconButton(
             tooltip: 'Reset globe',
             onPressed: () => globe.currentState?.home(),
             icon: const Icon(Icons.center_focus_strong),
+          ),
+          IconButton(
+            tooltip: 'Sources and credits',
+            onPressed: sources,
+            icon: const Icon(Icons.info_outline),
           ),
           const SizedBox(width: 8),
         ],
@@ -153,20 +212,98 @@ class _ExplorerState extends State<Explorer> {
             Expanded(
               child: GlobeView(
                 key: globe,
-                markers: visible
-                    ? events.map((e) => e.point).toList()
-                    : const [],
+                markers: feed.visible ? markers : const [],
                 selected: selected,
                 onPick: pick,
+                initialPose: pose,
+                onCamera: (value) {
+                  pose = value;
+                  _save();
+                },
               ),
             ),
-            SizedBox(
-              width: wide ? 315 : null,
-              child: SingleChildScrollView(child: controls),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: wide ? size.height : size.height * 0.46,
+                maxWidth: wide ? 340 : size.width,
+              ),
+              child: SingleChildScrollView(child: controls()),
             ),
           ],
         ),
       ),
     );
   }
+
+  Widget controls() => Container(
+    decoration: BoxDecoration(
+      color: panel,
+      borderRadius: BorderRadius.circular(24),
+      border: Border.all(color: const Color(0xFF23374A)),
+    ),
+    padding: const EdgeInsets.all(16),
+    margin: const EdgeInsets.all(14),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            const Icon(Icons.monitor_heart_outlined, color: amber, size: 28),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Text(
+                'Earthquakes',
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 19),
+              ),
+            ),
+            Semantics(
+              label: 'Show earthquakes',
+              child: Switch(
+                value: feed.visible,
+                onChanged: (value) {
+                  feed.setVisible(value);
+                  _save();
+                },
+              ),
+            ),
+          ],
+        ),
+        if (feed.visible) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    feed.status,
+                    style: TextStyle(
+                      height: 1.45,
+                      color: feed.stale ? amber : secondary,
+                    ),
+                  ),
+                ),
+              ),
+              if (!feed.sample)
+                IconButton(
+                  tooltip: 'Refresh earthquakes',
+                  onPressed: feed.loading ? null : feed.refresh,
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
+              IconButton.filledTonal(
+                tooltip: 'Browse earthquakes',
+                onPressed: feed.events.isEmpty ? null : browse,
+                icon: const Icon(Icons.format_list_bulleted_rounded),
+              ),
+            ],
+          ),
+          if (!feed.sample && feed.day == null && !feed.loading)
+            TextButton(
+              onPressed: sources,
+              child: const Text('Try sample data'),
+            ),
+        ],
+      ],
+    ),
+  );
 }

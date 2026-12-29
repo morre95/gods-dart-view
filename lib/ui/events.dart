@@ -119,7 +119,8 @@ class _EventListState extends State<EventList> {
 }
 
 class EventDetails extends StatelessWidget {
-  const EventDetails(this.event, this.status, {super.key});
+  const EventDetails(this.event, this.status, {this.fetched, super.key});
+  final DateTime? fetched;
   final Quake event;
   final String status;
 
@@ -158,6 +159,11 @@ class EventDetails extends StatelessWidget {
           const Divider(height: 30),
           Text('Depth  ${e.depthKm} km'),
           Text('Latitude  ${p.lat}°   Longitude  ${p.lon}°'),
+          if (fetched != null)
+            Text(
+              'Fetched  ${utc(fetched)}',
+              style: const TextStyle(color: secondary),
+            ),
           SelectableText(p.id, style: const TextStyle(color: secondary)),
           const SizedBox(height: 22),
           FilledButton.icon(

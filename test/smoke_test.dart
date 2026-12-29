@@ -5,7 +5,7 @@ void main() {
   testWidgets('exposes an accessible globe and earthquake layer', (
     tester,
   ) async {
-    await tester.pumpWidget(const MainApp());
+    await tester.pumpWidget(const MainApp(sample: true));
     expect(find.bySemanticsLabel('Earth globe'), findsOneWidget);
     expect(find.text('Earthquakes'), findsOneWidget);
   });

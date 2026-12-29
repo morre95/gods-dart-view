@@ -17,10 +17,14 @@ class GlobeView extends StatefulWidget {
     required this.markers,
     required this.onPick,
     this.selected,
+    this.initialPose,
+    this.onCamera,
   });
 
   final List<Marker> markers;
   final String? selected;
+  final List<double>? initialPose;
+  final ValueChanged<List<double>>? onCamera;
   final ValueChanged<String> onPick;
 
   @override
@@ -41,6 +45,7 @@ class GlobeViewState extends State<GlobeView> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _pose = widget.initialPose;
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -83,7 +88,11 @@ class GlobeViewState extends State<GlobeView> with WidgetsBindingObserver {
             );
             if (_ready && id != null) widget.onPick(id);
           case 'camera':
-            _pose = bridge.camera(raw) ?? _pose;
+            final pose = bridge.camera(raw);
+            if (pose != null) {
+              _pose = pose;
+              widget.onCamera?.call(pose);
+            }
           case 'error':
             _fail();
         }
