@@ -10,7 +10,7 @@ class Quake {
   final double depthKm;
   final DateTime? occurred;
 
-  String get magnitude => point.magnitude?.toStringAsFixed(1) ?? '—';
+  String get magnitude => point.magnitude?.toString() ?? '—';
 }
 
 const samples = [

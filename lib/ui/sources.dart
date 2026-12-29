@@ -44,6 +44,10 @@ class Sources extends StatelessWidget {
           ),
           const Divider(height: 32),
           const Text(
+            'Red markers show magnitude 4.5 or greater. Amber covers smaller or unknown magnitudes. A white ring marks your selection.',
+          ),
+          const SizedBox(height: 16),
+          const Text(
             'USGS · Worldwide, past day',
             style: TextStyle(fontWeight: FontWeight.bold),
           ),

@@ -19,6 +19,7 @@ void main() {
       final revised = parseDay(fixture(mag: 1.75), epoch).events.single;
       expect(revised.point.id, q.point.id);
       expect(revised.point.magnitude, 1.75);
+      expect(revised.magnitude, '1.75');
     },
   );
   test('malformed batches, duplicate ids and invalid coordinates or dates fail as a whole', () {
