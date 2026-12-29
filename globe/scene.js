@@ -1,3 +1,4 @@
+import { measureRoute } from './metrics.js';
 import * as C from '@cesium/engine';
 import { nearest } from './picking.mjs';
 import { EllipsoidalOccluder, Color, Cartesian3, Math as GeoMath } from '@cesium/core';
@@ -93,6 +94,8 @@ function start() {
           outlineWidth: selected ? 3 : 1.5,
         });
       }
+    } else if (msg.kind === 'measure') {
+      measureRoute(scene, points, () => setPose(home()), data => send('metrics', data));
     } else if (msg.kind === 'restore') {
       setPose(msg.pose);
     } else if (msg.kind === 'home') {

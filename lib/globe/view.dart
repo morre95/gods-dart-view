@@ -41,6 +41,22 @@ class GlobeViewState extends State<GlobeView> with WidgetsBindingObserver {
   bool _ready = false;
   bool _failed = false;
   bool _retried = false;
+  Completer<Map<String, dynamic>>? _measurement;
+
+  @visibleForTesting
+  bool get ready => _ready;
+
+  @visibleForTesting
+  Future<Map<String, dynamic>> measureRoute() async {
+    if (!_ready || _measurement != null) throw StateError('Globe is busy');
+    final pending = _measurement = Completer<Map<String, dynamic>>();
+    _send('measure');
+    try {
+      return await pending.future.timeout(const Duration(seconds: 20));
+    } finally {
+      _measurement = null;
+    }
+  }
 
   @override
   void initState() {
@@ -73,7 +89,12 @@ class GlobeViewState extends State<GlobeView> with WidgetsBindingObserver {
         }
       } else if (call.method == 'event' && call.arguments is String) {
         final raw = call.arguments as String;
-        switch (bridge.decode(raw)?['kind']) {
+        final message = bridge.decode(raw);
+        switch (message?['kind']) {
+          case 'metrics':
+            if (_measurement?.isCompleted == false) {
+              _measurement!.complete(message!);
+            }
           case 'ready':
             if (_ready || _failed) return;
             _timeout?.cancel();
