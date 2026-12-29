@@ -52,6 +52,8 @@ class _ProvidersState extends State<Providers> with WidgetsBindingObserver {
 
   void _edit({bool destinationChanged = false}) {
     widget.settings.discardTest();
+    _cooldown?.cancel();
+    _cooldown = null;
     if (destinationChanged) _code.clear();
     setState(() {
       _tested = _testing = false;
