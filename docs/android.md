@@ -42,4 +42,6 @@ The Android project currently uses debug signing. Do not distribute this build a
 
 ## Development
 
+To try the optional **GDV 02** flight, follow the [local replay guide](../service/README.md). It uses a debug flag and a loopback connection to a separate Dart package. The default build needs no service setup.
+
 Edit the sources in `globe/` and rebuild the APK for scene changes. Flutter hot reload cannot update packaged web assets. Rerun npm installation after changes to the lockfile. Tests use synthetic data except for the separately documented manual live check. To roll back a local installation, reinstall the previous compatible build from the same signing identity. Reverting the implementation branch leaves the previous planning-only repository without an APK.

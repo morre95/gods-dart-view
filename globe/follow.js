@@ -1,6 +1,6 @@
 import { BillboardCollection, Material, PolylineCollection } from '@cesium/engine';
 import { Cartesian3, Color, EllipsoidalOccluder } from '@cesium/core';
-import { positionAt, totalSeconds } from './tracks.mjs';
+import { replayPath, totalSeconds } from './tracks.mjs';
 
 function aircraftIcon() {
   const canvas = document.createElement('canvas');
@@ -21,7 +21,7 @@ const position = fix => Cartesian3.fromDegrees(fix.lon, fix.lat, fix.height);
 
 export function createReplay(scene, send) {
   const { camera } = scene;
-  let points, route, plane, stop, before, revision;
+  let points, route, plane, stop, before, revision, positionAt;
   let elapsed = 0, last = 0, playing = false, following = false;
   let lastReport = -1;
 
@@ -70,20 +70,25 @@ export function createReplay(scene, send) {
     stop();
     scene.primitives.remove(points);
     scene.primitives.remove(route);
-    plane = points = route = undefined;
+    plane = points = route = positionAt = undefined;
     if (following) camera.setView(before);
     following = playing = false;
     scene.requestRender();
   }
   function change(msg) {
     if (msg.action === 'hide') return hide();
-    if (!plane) show();
     if (msg.action === 'start' || msg.action === 'restore') {
+      const path = replayPath(msg.rows);
+      if (!path) return;
+      if (plane) hide();
+      positionAt = path;
+      show();
       elapsed = msg.elapsed;
       if (!msg.following && msg.action === 'start') {
         camera.setView({destination: Cartesian3.fromDegrees(180,51,5050000)});
       }
     }
+    if (!plane) return;
     revision = msg.revision;
     playing = msg.playing;
     following = msg.following;

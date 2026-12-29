@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 
 import 'data/cache.dart';
+import 'data/gateway.dart';
 import 'data/refresh.dart';
 import 'globe/view.dart';
 import 'globe/layers.dart';
@@ -31,12 +33,17 @@ class MainApp extends StatelessWidget {
     super.key,
     this.sample = false,
     this.load = fetchDay,
+    this.loadReplay =
+        kDebugMode && const bool.fromEnvironment('GDV_LOCAL_REPLAY')
+        ? fetchLocalReplay
+        : null,
     this.cache,
     this.saved,
     this.restored,
   });
   final bool sample;
   final Future<String> Function() load;
+  final Future<ReplaySnapshot> Function()? loadReplay;
   final Cache? cache;
   final ViewState? saved;
   final Day? restored;
@@ -76,6 +83,9 @@ class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
   String? selected;
   List<double>? pose;
   bool showing = false;
+  int _replayRequest = 0;
+  bool _loadingReplay = false;
+  bool _replayFailed = false;
   List<Quake>? previous;
   List<Marker> markers = const [];
 
@@ -110,6 +120,7 @@ class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) feed.setForeground(true);
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
+      if (_loadingReplay) setState(_cancelReplayRequest);
       if (replay.playing) replay.togglePlay();
       feed.setForeground(false);
     }
@@ -146,9 +157,34 @@ class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
     }
   }
 
-  void _startFlight() {
+  void _cancelReplayRequest() {
+    _replayRequest++;
+    _loadingReplay = false;
+    _replayFailed = false;
+  }
+
+  Future<void> _loadFlight() async {
+    final request = ++_replayRequest;
+    setState(() => _loadingReplay = true);
+    try {
+      final snapshot = await widget.settings.loadReplay!();
+      if (mounted && request == _replayRequest) _startFlight(snapshot);
+    } on Exception {
+      if (!mounted || request != _replayRequest) return;
+      setState(() {
+        _loadingReplay = false;
+        _replayFailed = true;
+      });
+    }
+  }
+
+  void _startFlight([ReplaySnapshot? snapshot]) {
+    if (_loadingReplay || _replayFailed) setState(_cancelReplayRequest);
     if (layers.enabled(MapLayer.city)) layers.set(MapLayer.city, false);
-    replay.start(follow: !MediaQuery.disableAnimationsOf(context));
+    replay.start(
+      follow: !MediaQuery.disableAnimationsOf(context),
+      snapshot: snapshot,
+    );
   }
 
   void _flightDetails() {
@@ -278,7 +314,24 @@ class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        TrackCard(replay, onStart: _startFlight, onOpen: _flightDetails),
+        TrackCard(
+          replay,
+          onStart: _startFlight,
+          onOpen: _flightDetails,
+          localAction: widget.settings.loadReplay == null
+              ? null
+              : TextButton.icon(
+                  onPressed: _loadingReplay ? null : _loadFlight,
+                  icon: const Icon(Icons.flight),
+                  label: Text(
+                    _loadingReplay
+                        ? 'Loading local replay…'
+                        : _replayFailed
+                        ? 'Local replay unavailable · Retry'
+                        : 'Play local replay',
+                  ),
+                ),
+        ),
         const Divider(height: 14, color: Color(0xFF2D4257)),
         Row(
           children: [

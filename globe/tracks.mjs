@@ -41,4 +41,11 @@ export const flight = validRun([
 ].map(([lon,lat],i) => [Date.UTC(2026,0,1,0,i*15),lon,lat,10800]));
 export const speed = 180;
 export const totalSeconds = (flight.at(-1)[0] - flight[0][0]) / (speed * 1000);
-export const positionAt = seconds => sampleAt(flight, flight[0][0] + seconds*speed*1000);
+
+export function replayPath(rows = flight) {
+  if (!Array.isArray(rows) || rows.length !== flight.length) return null;
+  const run = validRun(rows);
+  if (run.length !== rows.length ||
+      run.at(-1)[0] - run[0][0] !== totalSeconds * speed * 1000) return null;
+  return seconds => sampleAt(run, run[0][0] + seconds * speed * 1000);
+}
