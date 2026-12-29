@@ -8,18 +8,20 @@ class TrackCard extends StatelessWidget {
     this.track, {
     required this.onOpen,
     required this.onStart,
+    this.localAction,
     super.key,
   });
   final Replay track;
   final VoidCallback onOpen;
   final VoidCallback onStart;
+  final Widget? localAction;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: track,
     builder: (context, _) {
       if (!track.visible) {
-        return Row(
+        final offline = Row(
           children: [
             const Icon(Icons.flight_takeoff, color: mint, size: 28),
             const SizedBox(width: 12),
@@ -37,6 +39,9 @@ class TrackCard extends StatelessWidget {
             ),
           ],
         );
+        return localAction == null
+            ? offline
+            : Column(children: [offline, ?localAction]);
       }
       final state = track.finished
           ? 'Finished'
@@ -57,7 +62,11 @@ class TrackCard extends StatelessWidget {
                     padding: EdgeInsets.zero,
                   ),
                   onPressed: onOpen,
-                  child: const Text('Simulated flight · GDV 01'),
+                  child: Text(
+                    track.snapshot == null
+                        ? 'Simulated flight · GDV 01'
+                        : 'Simulated replay · GDV 02',
+                  ),
                 ),
               ),
               IconButton(
@@ -124,13 +133,17 @@ class TrackDetails extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'GDV 01 · Pacific crossing',
+            track.snapshot == null
+                ? 'GDV 01 · Pacific crossing'
+                : 'GDV 02 · Pacific crossing',
             style: Theme.of(context).textTheme.headlineSmall,
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Simulated · Offline replay',
-            style: TextStyle(color: mint),
+          Text(
+            track.snapshot == null
+                ? 'Simulated · Offline replay'
+                : 'Simulated · Local replay',
+            style: const TextStyle(color: mint),
           ),
           const SizedBox(height: 14),
           const Text(
@@ -142,6 +155,13 @@ class TrackDetails extends StatelessWidget {
               'Latitude ${track.lat!.toStringAsFixed(2)}°   Longitude ${track.lon!.toStringAsFixed(2)}°',
             ),
           const Text('Altitude 10,800 m · 180× playback'),
+          if (track.snapshot case final snapshot?) ...[
+            const Divider(height: 28),
+            Text('Local fixture · Revision ${snapshot.revision}'),
+            const Text('40–60° N · 160° E to 160° W'),
+            Text('Replay ends  ${utc(snapshot.timestamp)}'),
+            Text('Fetched  ${utc(snapshot.fetched)}'),
+          ],
           const SizedBox(height: 16),
           FilledButton(
             onPressed: () {

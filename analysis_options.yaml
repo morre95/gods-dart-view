@@ -4,3 +4,5 @@ analyzer:
   exclude:
     - build/**
     - android/**
+    # Independent package. Run dart analyze from service/ after dart pub get.
+    - service/**
