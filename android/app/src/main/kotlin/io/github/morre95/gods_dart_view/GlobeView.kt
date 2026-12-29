@@ -6,15 +6,13 @@ import android.graphics.Color
 import android.view.View
 import android.webkit.*
 import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.platform.PlatformView
-
-private const val ORIGIN = "https://appassets.androidplatform.net"
-private const val PAGE = "$ORIGIN/assets/globe/index.html"
 
 @SuppressLint("SetJavaScriptEnabled")
 internal class GlobeView(context: Context, id: Int, messenger: BinaryMessenger) : PlatformView {
@@ -41,7 +39,7 @@ internal class GlobeView(context: Context, id: Int, messenger: BinaryMessenger) 
 
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
                 val url = request.url
-                if (url.toString().startsWith("$ORIGIN/assets/globe/") && request.method == "GET") {
+                if (GlobePolicy.asset(url.toString(), request.method)) {
                     assets.shouldInterceptRequest(url)?.let { return it }
                 }
                 // A missing file must never fall through to the network.
@@ -58,11 +56,11 @@ internal class GlobeView(context: Context, id: Int, messenger: BinaryMessenger) 
 
         val supported = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
         if (supported) {
-            WebViewCompat.addWebMessageListener(web, "GlobeHost", setOf(ORIGIN)) {
+            WebViewCompat.addWebMessageListener(web, "GlobeHost", setOf(GlobePolicy.origin)) {
                 view, message, origin, mainFrame, reply ->
-                if (!closed && !crashed && view === web && mainFrame && origin.toString() == ORIGIN) {
+                if (!closed && !crashed && view === web && message.type == WebMessageCompat.TYPE_STRING) {
                     val text = message.data
-                    if (text != null && text.length <= 2048) {
+                    if (text != null && GlobePolicy.message(origin.toString(), mainFrame, text)) {
                         port = reply
                         channel.invokeMethod("event", text)
                     }
@@ -75,7 +73,7 @@ internal class GlobeView(context: Context, id: Int, messenger: BinaryMessenger) 
                 return@setMethodCallHandler
             }
             when (call.method) {
-                "open" -> web.loadUrl("$PAGE#$id")
+                "open" -> web.loadUrl("${GlobePolicy.page}#$id")
                 "send" -> port?.postMessage(call.arguments as String)
                 "pause" -> web.onPause()
                 "resume" -> web.onResume()

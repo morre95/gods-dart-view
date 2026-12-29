@@ -39,6 +39,7 @@ val globeAssets = tasks.register<Sync>("bundleGlobe") {
 
 dependencies {
     implementation("androidx.webkit:webkit:1.18.0")
+    testImplementation("junit:junit:4.13.2")
 }
 
 tasks.named("preBuild").configure { dependsOn(globeAssets) }
