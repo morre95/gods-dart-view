@@ -1,5 +1,6 @@
 import * as C from '@cesium/engine';
-import { Color, Cartesian3, Math as GeoMath } from '@cesium/core';
+import { nearest } from './picking.mjs';
+import { EllipsoidalOccluder, Color, Cartesian3, Math as GeoMath } from '@cesium/core';
 
 // All imagery, scripts and workers are packaged assets. Only Dart reads USGS.
 const session = Number(location.hash.slice(1));
@@ -48,15 +49,24 @@ function start() {
     const height = 6378137 * (Math.hypot(1, Math.max(aspect, scale) / (0.90 * Math.tan(Math.PI / 6))) - 1);
     return [-117, 24, height];
   };
-  const setPose = pose => camera.setView({destination: Cartesian3.fromDegrees(...pose)});
+  const setPose = ([lon, lat, height, heading = 0, pitch = -Math.PI / 2, roll = 0]) =>
+    camera.setView({destination: Cartesian3.fromDegrees(lon, lat, height),
+      orientation: {heading, pitch, roll}});
   setPose(home());
-  camera.moveEnd.addEventListener(() => {
-    const p = camera.positionCartographic;
-    send('camera', {pose: [GeoMath.toDegrees(p.longitude), GeoMath.toDegrees(p.latitude), p.height]});
-  });
   let revision = -1;
+  let selectedID;
+  const reportPose = () => {
+    // The first move is the temporary home view, before Flutter restores state.
+    if (revision < 0) return;
+    const p = camera.positionCartographic;
+    send('camera', {pose: [GeoMath.toDegrees(p.longitude), GeoMath.toDegrees(p.latitude), p.height,
+      camera.heading, camera.pitch, camera.roll]});
+  };
+  camera.moveEnd.addEventListener(reportPose);
   widget.screenSpaceEventHandler.setInputAction(({position}) => {
-    const id = scene.pick(position, 16, 16)?.id;
+    const horizon = new EllipsoidalOccluder(scene.globe.ellipsoid, camera.positionWC);
+    const id = nearest(points, position, selectedID, p =>
+      horizon.isPointVisible(p) ? scene.cartesianToCanvasCoordinates(p) : undefined);
     if (typeof id === 'string') send('pick', {id, revision});
   }, C.ScreenSpaceEventType.LEFT_CLICK);
 
@@ -69,10 +79,12 @@ function start() {
     if (msg.v !== 1 || msg.session !== session) return;
     if (msg.kind === 'markers' && msg.revision >= revision) {
       if (msg.first) {
+        selectedID = undefined;
         points.removeAll();
         revision = msg.revision;
       }
       for (const [id, lon, lat, mag, selected] of msg.rows) {
+        if (selected) selectedID = id;
         points.add({
           id, position: Cartesian3.fromDegrees(lon, lat, 1000),
           pixelSize: selected ? 19 : Math.min(16, 7 + Math.max(0, mag)),
@@ -87,7 +99,7 @@ function start() {
       setPose(home());
     } else if (msg.kind === 'focus') {
       const destination = Cartesian3.fromDegrees(msg.lon, msg.lat, 4500000);
-      camera.flyTo({destination, duration: msg.animate ? 0.9 : 0});
+      camera.flyTo({destination, duration: msg.animate ? 0.9 : 0, complete: reportPose});
     }
     scene.requestRender();
   };

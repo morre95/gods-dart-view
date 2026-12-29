@@ -35,6 +35,15 @@ void main() {
     String message(List<num> pose) =>
         jsonEncode({'v': 1, 'session': 1, 'kind': 'camera', 'pose': pose});
     expect(bridge.camera(message([15, 40, 12000000])), [15, 40, 12000000]);
+    expect(bridge.camera(message([15, 40, 12000000, 1, -1, 0])), [
+      15,
+      40,
+      12000000,
+      1,
+      -1,
+      0,
+    ]);
+    expect(bridge.camera(message([15, 40, 12000000, 1, 99, 0])), isNull);
     expect(bridge.camera(message([15, 92, 12000000])), isNull);
     expect(bridge.camera(message([0, 5, -100])), isNull);
   });

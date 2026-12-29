@@ -8,7 +8,7 @@ plugins {
 val globeDir = rootProject.projectDir.resolve("../globe")
 val scene = tasks.register<Exec>("buildScene") {
     workingDir(globeDir)
-    inputs.files(globeDir.resolve("scene.js"), globeDir.resolve("package-lock.json"))
+    inputs.files(globeDir.resolve("scene.js"), globeDir.resolve("picking.mjs"), globeDir.resolve("package-lock.json"))
     val bundle = layout.buildDirectory.file("scene/scene.js")
     outputs.file(bundle)
     commandLine("node_modules/.bin/esbuild", "scene.js", "--bundle", "--minify",

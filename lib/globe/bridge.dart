@@ -39,12 +39,16 @@ class GlobeBridge {
 
   static List<double>? validPose(Object? pose) {
     if (pose is! List ||
-        pose.length != 3 ||
+        (pose.length != 3 && pose.length != 6) ||
         !pose.every((e) => e is num && e.isFinite)) {
       return null;
     }
     final p = pose.cast<num>().map((e) => e.toDouble()).toList();
     if (p[0].abs() > 180 || p[1].abs() > 90 || p[2] <= 0 || p[2] > 60000000) {
+      return null;
+    }
+    if (p.length == 6 &&
+        (p[3].abs() > 6.284 || p[4].abs() > 1.571 || p[5].abs() > 6.284)) {
       return null;
     }
     return p;

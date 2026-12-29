@@ -89,7 +89,7 @@ class GlobeViewState extends State<GlobeView> with WidgetsBindingObserver {
             if (_ready && id != null) widget.onPick(id);
           case 'camera':
             final pose = bridge.camera(raw);
-            if (pose != null) {
+            if (_ready && pose != null) {
               _pose = pose;
               widget.onCamera?.call(pose);
             }
