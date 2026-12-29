@@ -1,3 +1,4 @@
+import { createReplay } from './follow.js';
 import { createMaps, lookAt } from './maps.js';
 import { measureRoute } from './metrics.js';
 import * as C from '@cesium/engine';
@@ -45,6 +46,7 @@ function start() {
   scene.renderError.addEventListener(() => send('error'));
   scene.canvas.addEventListener('webglcontextlost', () => send('error'));
   const points = scene.primitives.add(new C.PointPrimitiveCollection());
+  const replay = createReplay(scene, send);
   const maps = createMaps(scene, points, send);
   const home = () => {
     const aspect = Math.max(1, scene.canvas.clientWidth / scene.canvas.clientHeight);
@@ -60,13 +62,14 @@ function start() {
   let selectedID;
   const reportPose = () => {
     // The first move is the temporary home view, before Flutter restores state.
-    if (revision < 0) return;
+    if (revision < 0 || replay.following) return;
     const p = camera.positionCartographic;
     send('camera', {pose: [GeoMath.toDegrees(p.longitude), GeoMath.toDegrees(p.latitude), p.height,
       camera.heading, camera.pitch, camera.roll]});
   };
   camera.moveEnd.addEventListener(reportPose);
   widget.screenSpaceEventHandler.setInputAction(({position}) => {
+    if (replay.pick(position)) return;
     const horizon = new EllipsoidalOccluder(scene.globe.ellipsoid, camera.positionWC);
     const id = nearest(points, position, selectedID, p =>
       horizon.isPointVisible(p) ? scene.cartesianToCanvasCoordinates(p) : undefined);
@@ -80,7 +83,11 @@ function start() {
   host.onmessage = event => {
     const msg = JSON.parse(event.data);
     if (msg.v !== 1 || msg.session !== session) return;
-    if (msg.kind === 'markers' && msg.revision >= revision) {
+    if (['focus','alps','home'].includes(msg.kind) ||
+        (msg.kind === 'layer' && msg.layer === 'city' && msg.enabled)) replay.release();
+    if (msg.kind === 'flight') {
+      replay.change(msg);
+    } else if (msg.kind === 'markers' && msg.revision >= revision) {
       if (msg.first) {
         selectedID = undefined;
         points.removeAll();

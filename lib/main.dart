@@ -8,6 +8,8 @@ import 'ui/map_style.dart';
 import 'layers/quakes.dart';
 import 'ui/events.dart';
 import 'ui/sources.dart';
+import 'ui/track_card.dart';
+import 'tracks/replay.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -67,6 +69,7 @@ class Explorer extends StatefulWidget {
 }
 
 class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
+  final replay = Replay();
   final layers = MapLayers();
   final globe = GlobalKey<GlobeViewState>();
   late final Feed feed;
@@ -107,6 +110,7 @@ class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) feed.setForeground(true);
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
+      if (replay.playing) replay.togglePlay();
       feed.setForeground(false);
     }
   }
@@ -114,6 +118,7 @@ class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    replay.dispose();
     layers.dispose();
     feed.dispose();
     super.dispose();
@@ -139,6 +144,15 @@ class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
     } finally {
       showing = false;
     }
+  }
+
+  void _startFlight() {
+    if (layers.enabled(MapLayer.city)) layers.set(MapLayer.city, false);
+    replay.start(follow: !MediaQuery.disableAnimationsOf(context));
+  }
+
+  void _flightDetails() {
+    if (replay.visible && !showing) sheet<void>((_) => TrackDetails(replay));
   }
 
   Future<void> maps() async {
@@ -227,6 +241,8 @@ class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
               child: GlobeView(
                 key: globe,
                 layers: layers,
+                replay: replay,
+                onFlightPick: _flightDetails,
                 markers: feed.visible ? markers : const [],
                 selected: selected,
                 onPick: pick,
@@ -262,6 +278,8 @@ class _ExplorerState extends State<Explorer> with WidgetsBindingObserver {
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        TrackCard(replay, onStart: _startFlight, onOpen: _flightDetails),
+        const Divider(height: 14, color: Color(0xFF2D4257)),
         Row(
           children: [
             const Icon(Icons.monitor_heart_outlined, color: amber, size: 28),

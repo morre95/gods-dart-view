@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart' show PlatformViewHitTestBehavior;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../tracks/replay.dart';
 import 'bridge.dart';
 import 'layers.dart';
 
@@ -19,12 +20,16 @@ class GlobeView extends StatefulWidget {
     required this.onPick,
     this.selected,
     this.layers,
+    this.replay,
+    this.onFlightPick,
     this.initialPose,
     this.onCamera,
   });
 
   final List<Marker> markers;
   final MapLayers? layers;
+  final Replay? replay;
+  final VoidCallback? onFlightPick;
   final String? selected;
   final List<double>? initialPose;
   final ValueChanged<List<double>>? onCamera;
@@ -105,6 +110,13 @@ class GlobeViewState extends State<GlobeView> with WidgetsBindingObserver {
             if (_pose != null) _send('restore', {'pose': _pose});
             _updateMarkers();
             widget.layers?.connect((data) => _send('layer', data));
+            widget.replay?.connect((data) => _send('flight', data));
+          case 'flight':
+            if (_ready) widget.replay?.receive(message!);
+          case 'flightPick':
+            if (_ready && widget.replay?.accepts(message!) == true) {
+              widget.onFlightPick?.call();
+            }
           case 'layer':
             if (_ready) widget.layers?.receive(message!);
           case 'pick':
@@ -176,6 +188,7 @@ class GlobeViewState extends State<GlobeView> with WidgetsBindingObserver {
 
   void _disconnect() {
     widget.layers?.connect(null);
+    widget.replay?.connect(null);
     _timeout?.cancel();
     _channel?.setMethodCallHandler(null);
     _channel = null;
