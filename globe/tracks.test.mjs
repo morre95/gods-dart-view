@@ -1,6 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sampleAt, validRun, flight, totalSeconds } from './tracks.mjs';
+import { sampleAt, validRun, flight, totalSeconds, replayPath } from './tracks.mjs';
+
+test('play the supplied fixes, never substitute a bundled path for a bad response', () => {
+  const rows = flight.map(([time,lon,lat,h]) => [time,lon,lat-2,h]);
+  const local = replayPath(rows);
+  assert.equal(local(0).lat,46.5);
+  assert.equal(local(20).lat,49.6);
+  assert.equal(local(40).stopped,true);
+  assert.equal(replayPath()(0).lat,48.5);
+  assert.equal(replayPath([]),null);
+  assert.equal(replayPath(rows.slice(1)),null);
+  assert.equal(replayPath([...rows.slice(0,8),rows[7]]),null);
+});
 
 const east = [1000,179,50,10000];
 const west = [3000,-179,52,11000];

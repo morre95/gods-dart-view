@@ -1,9 +1,42 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gods_dart_view/data/gateway.dart';
 import 'package:gods_dart_view/main.dart';
 import 'package:gods_dart_view/tracks/replay.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'replay_fixture.dart';
+
 void main() {
+  test('service fixes survive reconnect and replay but clear on hide', () {
+    final replay = Replay();
+    addTearDown(replay.dispose);
+    final calls = <Map<String, Object>>[];
+    final snapshot = ReplaySnapshot.parse(replayFixture());
+    replay.connect(calls.add);
+    replay.start(snapshot: snapshot);
+    expect(calls.last['rows'], snapshot.rows);
+    replay.togglePlay();
+    expect(calls.last, isNot(contains('rows')));
+    replay.connect(null);
+    replay.connect(calls.add);
+    expect(calls.last['action'], 'restore');
+    expect(calls.last['rows'], snapshot.rows);
+    replay.receive({
+      'revision': calls.last['revision'],
+      'elapsed': 40,
+      'lon': -164,
+      'lat': 49,
+      'following': true,
+    });
+    replay.togglePlay();
+    expect(calls.last['action'], 'start');
+    expect(calls.last['rows'], snapshot.rows);
+    replay.hide();
+    expect(replay.snapshot, isNull);
+    replay.start();
+    expect(calls.last, isNot(contains('rows')));
+  });
+
   test('late frames cannot resume a paused, ended or hidden sample', () {
     final replay = Replay();
     addTearDown(replay.dispose);

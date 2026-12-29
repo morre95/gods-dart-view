@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../data/gateway.dart';
+
 /// The renderer interpolates between samples. Flutter receives coarse progress
 /// updates and owns transport controls across platform view recreation.
 class Replay extends ChangeNotifier {
@@ -10,6 +12,8 @@ class Replay extends ChangeNotifier {
   double elapsed = 0;
   double? lon;
   double? lat;
+  ReplaySnapshot? _snapshot;
+  ReplaySnapshot? get snapshot => _snapshot;
   int _revision = 0;
   ValueChanged<Map<String, Object>>? _send;
   bool get finished => elapsed >= duration;
@@ -26,11 +30,13 @@ class Replay extends ChangeNotifier {
       'elapsed': elapsed,
       'playing': playing,
       'following': following,
+      if (action == 'start' || action == 'restore') 'rows': ?_snapshot?.rows,
     });
     notifyListeners();
   }
 
-  void start({bool follow = true}) {
+  void start({bool follow = true, ReplaySnapshot? snapshot}) {
+    _snapshot = snapshot;
     elapsed = 0;
     lon = null;
     lat = null;
@@ -41,7 +47,7 @@ class Replay extends ChangeNotifier {
   }
 
   void togglePlay() {
-    if (finished) return start(follow: following);
+    if (finished) return start(follow: following, snapshot: _snapshot);
     playing = !playing;
     _command('play');
   }
@@ -53,6 +59,7 @@ class Replay extends ChangeNotifier {
   }
 
   void hide() {
+    _snapshot = null;
     playing = following = visible = false;
     _command('hide');
   }
